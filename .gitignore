@@ -1,0 +1,6 @@
+psynet_portfolio.db
+static/uploads/
+credenciais.json
+.env
+__pycache__/
+*.pyc

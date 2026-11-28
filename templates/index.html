@@ -1,103 +1,1252 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-br">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    
-    <!-- Título otimizado para o Google (Aparece na aba do navegador e nas buscas) -->
-    <title>PsyNet | Manutenção de Computadores e TI em Vila Velha</title>
-    
-    <!-- Descrição otimizada (O textinho que aparece embaixo do título no Google) -->
-    <meta name="description" content="Assistência técnica especializada em manutenção de computadores, conserto de notebooks, hardware, formatação e criação de sistemas em Vila Velha - ES.">
-    <meta name="keywords" content="manutenção de computadores, conserto de notebook, formatação, Vila Velha, assistência técnica, TI, criação de sites, sistemas, hardware">
-    
-    <meta property="og:title" content="PsyNet | Manutenção de Computadores & Engenharia de TI">
-    <meta property="og:description" content="Especialista em manutenção de computadores, notebooks e desenvolvimento de sistemas em Vila Velha.">
-    <meta property="og:type" content="website">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      Bruno de Alencar | Sistemas & Hardware — PsyNet (Vila Velha - ES)
+    </title>
+    <meta
+      name="description"
+      content="Bruno de Alencar — desenvolvimento de sistemas, automação com IA, hardware embarcado (ESP32/PCB) e soluções tecnológicas em Vila Velha e Vitória, ES."
+    />
+    <meta
+      name="keywords"
+      content="Bruno de Alencar, PsyNet,  sistemas sob medida, ERP, automação WhatsApp, hardware, ESP32, PCB, Vila Velha, Vitória, Espírito Santo"
+    />
+    <meta
+      property="og:title"
+      content="Bruno de Alencar | PsyNet —  Soluções Tecnológicas"
+    />
+    <meta
+      property="og:description"
+      content="Sistemas prontos, automações, projetos de hardware e soluções sob medida em Vila Velha - ES."
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:image"
+      content="{{ url_for('static', filename='img/logo.png') }}"
+    />
 
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-</head>
-<body>
+    <link
+      rel="icon"
+      type="image/png"
+      href="{{ url_for('static', filename='img/logo.png') }}"
+    />
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='style.css') }}"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"
+    />
+
+    <style>
+      :root {
+        --primary: #00b4d8;
+        --secondary: #27ae60;
+        --dark-bg: #0a0a0c;
+        --card-bg: rgba(22, 24, 30, 0.78);
+        --border-subtle: rgba(255, 255, 255, 0.09);
+      }
+
+      body {
+        background-color: var(--dark-bg);
+        color: #f3f4f6;
+        margin: 0;
+        overflow-x: hidden;
+      }
+
+      .wrap {
+        max-width: 1140px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+
+      .brand-logo-nav {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: #fff;
+        font-weight: 800;
+        font-size: 1.3rem;
+      }
+
+      .brand-logo-nav img {
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        object-fit: cover;
+        border: 1px solid rgba(0, 180, 216, 0.45);
+      }
+
+      .profile-hero {
+        padding-top: 115px;
+        padding-bottom: 40px;
+      }
+
+      .profile-card {
+        background: var(--card-bg);
+        border: 1px solid var(--border-subtle);
+        border-radius: 20px;
+        overflow: hidden;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      }
+
+      .profile-cover {
+        height: 165px;
+        background:
+          radial-gradient(
+            circle at 85% 30%,
+            rgba(0, 180, 216, 0.28),
+            transparent 50%
+          ),
+          radial-gradient(
+            circle at 20% 80%,
+            rgba(39, 174, 96, 0.22),
+            transparent 50%
+          ),
+          linear-gradient(120deg, #071921 0%, #0d3b4c 55%, #0b3a24 100%);
+        border-bottom: 1px solid rgba(0, 180, 216, 0.25);
+      }
+
+      .profile-body {
+        padding: 0 32px 32px 32px;
+        position: relative;
+      }
+
+      .profile-top-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 20px;
+        margin-top: -54px;
+        margin-bottom: 20px;
+      }
+
+      .avatar-badge {
+        width: 108px;
+        height: 108px;
+        border-radius: 22px;
+        background: linear-gradient(135deg, #00b4d8, #27ae60);
+        padding: 3px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 12px 28px rgba(0, 180, 216, 0.35);
+      }
+
+      .avatar-badge img {
+        width: 100%;
+        height: 100%;
+        border-radius: 19px;
+        object-fit: cover;
+        background: #0d1117;
+      }
+
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(39, 174, 96, 0.15);
+        border: 1px solid rgba(39, 174, 96, 0.45);
+        color: #4ade80;
+        font-size: 0.85rem;
+        font-weight: 600;
+        padding: 6px 14px;
+        border-radius: 999px;
+      }
+
+      .profile-title {
+        font-size: 1.95rem;
+        line-height: 1.25;
+        font-weight: 800;
+        margin: 0 0 10px 0;
+        color: #fff;
+        max-width: 920px;
+      }
+
+      .profile-headline {
+        font-size: 1.08rem;
+        color: var(--primary);
+        font-weight: 600;
+        margin: 0 0 14px 0;
+      }
+
+      .profile-meta {
+        color: #9ca3af;
+        font-size: 0.92rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+        margin-bottom: 18px;
+      }
+
+      .profile-bio {
+        color: #d1d5db;
+        line-height: 1.65;
+        max-width: 880px;
+        margin-bottom: 24px;
+      }
+
+      .skill-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 24px;
+      }
+
+      .skill-tag {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--border-subtle);
+        color: #cbd5e1;
+        font-size: 0.82rem;
+        padding: 5px 12px;
+        border-radius: 8px;
+      }
+
+      .cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .btn-primary-psynet {
+        background: var(--primary);
+        color: #041014;
+        font-weight: 700;
+        padding: 12px 22px;
+        border-radius: 10px;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        border: none;
+        cursor: pointer;
+        transition: 0.25s;
+      }
+
+      .btn-primary-psynet:hover {
+        background: #22d3ee;
+        transform: translateY(-2px);
+      }
+
+      .btn-green-psynet {
+        background: var(--secondary);
+        color: #fff;
+        font-weight: 700;
+        padding: 12px 22px;
+        border-radius: 10px;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        border: none;
+        cursor: pointer;
+        transition: 0.25s;
+      }
+
+      .btn-green-psynet:hover {
+        background: #2ecc71;
+        transform: translateY(-2px);
+      }
+
+      .btn-ghost-psynet {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #fff;
+        font-weight: 600;
+        padding: 12px 20px;
+        border-radius: 10px;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        transition: 0.25s;
+      }
+
+      .btn-ghost-psynet:hover {
+        border-color: var(--primary);
+        color: var(--primary);
+      }
+
+      .section-block {
+        padding: 45px 0;
+      }
+
+      .section-header {
+        margin-bottom: 28px;
+      }
+
+      .section-header h2 {
+        font-size: 1.9rem;
+        margin: 0 0 8px 0;
+      }
+
+      .section-header p {
+        color: #9ca3af;
+        margin: 0;
+      }
+
+      .business-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 20px;
+      }
+
+      .business-card {
+        background: var(--card-bg);
+        border: 1px solid var(--border-subtle);
+        border-radius: 16px;
+        padding: 24px;
+        transition: 0.25s;
+      }
+
+      .business-card:hover {
+        border-color: rgba(0, 180, 216, 0.45);
+        transform: translateY(-4px);
+      }
+
+      .business-card i {
+        font-size: 1.75rem;
+        color: var(--primary);
+        margin-bottom: 14px;
+      }
+
+      .business-card h3 {
+        margin: 0 0 10px 0;
+        font-size: 1.15rem;
+      }
+
+      .business-card p {
+        color: #9ca3af;
+        font-size: 0.93rem;
+        line-height: 1.55;
+        margin: 0 0 16px 0;
+      }
+
+      .business-link {
+        color: var(--secondary);
+        font-weight: 700;
+        text-decoration: none;
+        font-size: 0.9rem;
+      }
+
+      .featured-box {
+        background: linear-gradient(
+          145deg,
+          rgba(0, 180, 216, 0.08),
+          rgba(22, 24, 30, 0.92)
+        );
+        border: 1px solid rgba(0, 180, 216, 0.35);
+        border-radius: 20px;
+        padding: 28px;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+        gap: 28px;
+        align-items: center;
+      }
+
+      .media-frame {
+        aspect-ratio: 16 / 9;
+        background: #050608;
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .media-frame img,
+      .media-frame video,
+      .media-frame iframe {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        border: 0;
+      }
+
+      .filter-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 24px;
+      }
+
+      .filter-btn {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--border-subtle);
+        color: #cbd5e1;
+        padding: 8px 16px;
+        border-radius: 999px;
+        font-size: 0.88rem;
+        cursor: pointer;
+        transition: 0.2s;
+      }
+
+      .filter-btn.active,
+      .filter-btn:hover {
+        background: var(--primary);
+        color: #041014;
+        font-weight: 700;
+        border-color: var(--primary);
+      }
+
+      .projects-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+        gap: 24px;
+      }
+
+      .project-card {
+        background: var(--card-bg);
+        border: 1px solid var(--border-subtle);
+        border-radius: 16px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        transition: 0.25s;
+      }
+
+      .project-card:hover {
+        border-color: var(--primary);
+        transform: translateY(-5px);
+      }
+
+      .project-thumb {
+        aspect-ratio: 16 / 9;
+        background: #050608;
+        position: relative;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .project-thumb img,
+      .project-thumb video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .badge-cat {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        background: rgba(10, 10, 12, 0.88);
+        border: 1px solid rgba(0, 180, 216, 0.4);
+        color: var(--primary);
+        font-size: 0.76rem;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 8px;
+      }
+
+      .badge-model {
+        position: absolute;
+        bottom: 12px;
+        right: 12px;
+        background: rgba(39, 174, 96, 0.9);
+        color: #fff;
+        font-size: 0.74rem;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 8px;
+      }
+
+      .project-content {
+        padding: 20px;
+      }
+
+      .project-content h3 {
+        margin: 0 0 8px 0;
+        font-size: 1.2rem;
+        color: #fff;
+      }
+
+      .project-content p {
+        color: #9ca3af;
+        font-size: 0.92rem;
+        line-height: 1.55;
+        margin: 0;
+      }
+
+      .project-footer {
+        padding: 0 20px 20px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .project-price {
+        color: #4ade80;
+        font-weight: 700;
+        font-size: 0.98rem;
+      }
+
+      .project-actions {
+        display: flex;
+        gap: 10px;
+      }
+
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.84);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        z-index: 2000;
+      }
+
+      .modal-backdrop.open {
+        display: flex;
+      }
+
+      .modal-box {
+        background: #12141b;
+        border: 1px solid rgba(0, 180, 216, 0.35);
+        border-radius: 18px;
+        max-width: 820px;
+        width: 100%;
+        max-height: 90vh;
+        overflow-y: auto;
+        padding: 28px;
+      }
+
+      .modal-gallery {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 12px;
+        margin-top: 14px;
+      }
+
+      .modal-gallery img {
+        width: 100%;
+        border-radius: 10px;
+        border: 1px solid var(--border-subtle);
+        object-fit: cover;
+      }
+
+      @media (max-width: 640px) {
+        .profile-body {
+          padding: 0 20px 24px 20px;
+        }
+        .profile-title {
+          font-size: 1.45rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
     <div class="bg-gradient"></div>
 
     <nav>
-        <div class="container nav-container">
-            <a href="/" class="logo">Psy<span>Net</span></a>
-            <ul class="menu">
-                <li><a href="#servicos">Serviços</a></li>
-                <li><a href="#portfolio">Portfólio</a></li>
-                <li><a href="/erp" class="btn-erp-tab" style="border: 1px solid var(--secondary); color: var(--secondary); padding: 5px 15px; border-radius: 15px; text-decoration: none;">PsyNet ERP</a></li>
-                <li><a href="https://wa.me/5527992584747" class="btn-nav">WhatsApp</a></li>
-            </ul>
-        </div>
+      <div class="container nav-container">
+        <a href="/" class="brand-logo-nav">
+          <img
+            src="{{ url_for('static', filename='img/logo.png') }}"
+            alt="Logo PsyNet"
+          />
+          <span>Psy<span style="color: var(--primary)">Net</span></span>
+        </a>
+        <ul class="menu">
+          <li><a href="#negocios">Negócios</a></li>
+          <li><a href="#projetos">Projetos</a></li>
+          <li>
+            <a
+              href="/erp"
+              class="btn-erp-tab"
+              style="
+                border: 1px solid var(--secondary);
+                color: var(--secondary);
+                padding: 5px 15px;
+                border-radius: 15px;
+                text-decoration: none;
+              "
+              >PsyNet ERP</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://wa.me/5527992584747"
+              target="_blank"
+              class="btn-nav"
+              >WhatsApp</a
+            >
+          </li>
+        </ul>
+      </div>
     </nav>
 
-    <header class="hero-services" style="padding-top: 150px; text-align: center;">
-        <div class="container">
-            <!-- H1 otimizado com a palavra-chave principal -->
-            <h1 style="font-size: 3.5rem;">Manutenção de Computadores & <span class="neon-text">Soluções em TI</span></h1>
-            <p style="color: #bbb; max-width: 800px; margin: 20px auto;">Assistência técnica especializada em conserto de computadores, notebooks, redes e desenvolvimento de software profissional em Vila Velha e Vitória.</p>
+    <!-- 1. CARTÃO DE PERFIL PROFISSIONAL -->
+    <section class="profile-hero">
+      <div class="wrap">
+        <div class="profile-card">
+          <div class="profile-cover"></div>
+          <div class="profile-body">
+            <div class="profile-top-row">
+              <div class="avatar-badge">
+                <img
+                  src="{{ url_for('static', filename='img/logo.png') }}"
+                  alt="Bruno de Alencar — PsyNet"
+                />
+              </div>
+              <span class="status-pill">
+                <i class="fa-solid fa-circle" style="font-size: 0.6rem"></i>
+                Aberto a Negócios, Licenciamentos & Projetos
+              </span>
+            </div>
+
+            <h1 class="profile-title">
+              Bruno de Alencar — Sistemas, Automação & Hardware em Vila Velha -
+              ES
+            </h1>
+            <p class="profile-headline">
+              Sistemas SaaS & ERP • Automação com IA & WhatsApp • Hardware
+              Embarcado (ESP32 / PCB) • Soluções Sob Medida
+            </p>
+
+            <div class="profile-meta">
+              <span
+                ><i
+                  class="fa-solid fa-building"
+                  style="color: var(--primary)"
+                ></i>
+                Fundador na
+                <strong>PsyNet Tecnologia</strong> (psynet.net.br)</span
+              >
+              <span
+                ><i
+                  class="fa-solid fa-location-dot"
+                  style="color: var(--primary)"
+                ></i>
+                Vila Velha / Vitória — ES (Atendimento Brasil)</span
+              >
+              <span
+                ><i
+                  class="fa-brands fa-github"
+                  style="color: var(--primary)"
+                ></i>
+                <a
+                  href="https://github.com/BrunoAlencar1979"
+                  target="_blank"
+                  style="color: #9ca3af"
+                  >github.com/BrunoAlencar1979</a
+                ></span
+              >
+            </div>
+
+            <p class="profile-bio">
+              Desenvolvo soluções completas que unem software, automação
+              inteligente e engenharia de hardware para empresas e
+              empreendedores. Aqui você encontra meus sistemas prontos para
+              licenciamento, aplicativos, protótipos eletrônicos (ESP32/PCB) e
+              projetos disponíveis para parceria ou contratação sob medida.
+            </p>
+
+            <div class="skill-tags">
+              <span class="skill-tag">Python & Flask</span>
+              <span class="skill-tag">Sistemas ERP & PDV</span>
+              <span class="skill-tag">Automação WhatsApp & IA</span>
+              <span class="skill-tag">MySQL & PostgreSQL</span>
+              <span class="skill-tag">ESP32 / IoT / KiCad</span>
+              <span class="skill-tag">Aplicativos Android / Flutter</span>
+              <span class="skill-tag">Infraestrutura & Servidores</span>
+            </div>
+
+            <div class="cta-row">
+              <a href="#projetos" class="btn-primary-psynet">
+                <i class="fa-solid fa-layer-group"></i> Explorar Projetos e
+                Sistemas
+              </a>
+              <a
+                href="https://wa.me/5527992584747?text=Olá%20Bruno!%20Vi%20seu%20portfólio%20no%20psynet.net.br%20e%20gostaria%20de%20conversar%20sobre%20oportunidades%20de%20negócio."
+                target="_blank"
+                class="btn-green-psynet"
+              >
+                <i class="fa-brands fa-whatsapp"></i> Iniciar Conversa de
+                Negócios
+              </a>
+              <a href="/erp" class="btn-ghost-psynet">
+                <i class="fa-solid fa-rocket"></i> Conhecer PsyNet ERP
+              </a>
+            </div>
+          </div>
         </div>
-    </header>
-
-    <section id="servicos" class="container">
-        <!-- H2 adicionado para reforçar os serviços no Google -->
-        <h2 style="text-align: center; margin-bottom: 40px; display: none;">Nossos Serviços de Informática</h2>
-        
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px;">
-            
-            <div class="service-card" style="background: rgba(255,255,255,0.03); padding: 25px; border-radius: 15px;">
-                <i class="fa-solid fa-microchip" style="color: var(--primary); font-size: 2rem;"></i>
-                <!-- Títulos dos cards otimizados -->
-                <h3>Manutenção & Hardware</h3>
-                <p>Conserto de computadores, formatação, diagnóstico de placas, limpeza preventiva e upgrades de performance.</p>
-                <a href="https://wa.me/5527992584747?text=Olá Bruno! Preciso de suporte técnico para meu computador." style="color: var(--primary); text-decoration: none; font-weight: bold;">Solicitar Suporte →</a>
-            </div>
-
-            <div class="service-card" style="background: rgba(255,255,255,0.03); padding: 25px; border-radius: 15px;">
-                <i class="fa-solid fa-code" style="color: var(--primary); font-size: 2rem;"></i>
-                <h3>Sites & Landing Pages</h3>
-                <p>Criação de sites para empresas com presença digital profissional e otimização para ser achado no Google.</p>
-                <a href="https://wa.me/5527992584747?text=Olá Bruno! Gostaria de um orçamento para criação de um site." style="color: var(--primary); text-decoration: none; font-weight: bold;">Ver Orçamentos →</a>
-            </div>
-
-            <div class="service-card" style="background: rgba(255,255,255,0.03); padding: 25px; border-radius: 15px;">
-                <i class="fa-solid fa-server" style="color: var(--primary); font-size: 2rem;"></i>
-                <h3>Sistemas Customizados</h3>
-                <p>Desenvolvimento de softwares sob medida em Python e MySQL para automatizar a gestão do seu negócio.</p>
-                <a href="https://wa.me/5527992584747?text=Olá Bruno! Tenho interesse em desenvolver um sistema personalizado." style="color: var(--primary); text-decoration: none; font-weight: bold;">Consultar Projeto →</a>
-            </div>
-
-        </div>
+      </div>
     </section>
 
-    <section id="portfolio" class="container" style="padding: 80px 0;">
-        <h2 style="text-align: center; margin-bottom: 40px;">Projetos de <span style="color:var(--primary)">Engenharia</span></h2>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(350px, 1fr)); gap: 30px;">
-            
-            <div class="glass" style="padding: 30px;">
-                <h4 style="color: var(--secondary);">PsyNet ERP V50</h4>
-                <p>Sistema completo de gestão comercial com IA integrada para precificação de peças e emissão de PDFs profissionais.</p>
-                <a href="/erp" style="color: white;">Conhecer o Software</a>
-            </div>
-
-            <div class="glass" style="padding: 30px;">
-                <h4 style="color: var(--secondary);">IoT & Dashcam Cloud</h4>
-                <p>Desenvolvimento de gateways com ESP32 e modems 4G para upload automatizado de vídeos em tempo real.</p>
-            </div>
-
+    <!-- 2. POSSIBILIDADES DE NEGÓCIO -->
+    <section id="negocios" class="section-block">
+      <div class="wrap">
+        <div class="section-header">
+          <h2>
+            Como podemos
+            <span style="color: var(--primary)">fazer negócio</span>
+          </h2>
+          <p>
+            Modelos flexíveis para empresas, parceiros comerciais e demandas
+            técnicas.
+          </p>
         </div>
+
+        <div class="business-grid">
+          <div class="business-card">
+            <i class="fa-solid fa-box-open"></i>
+            <h3>Licenciamento & SaaS</h3>
+            <p>
+              Sistemas prontos para implantar na sua operação (como o PsyNet ERP
+              para oficinas, automações e ferramentas fiscais) com suporte e
+              evolução.
+            </p>
+            <a href="#projetos" class="business-link">Ver produtos prontos →</a>
+          </div>
+
+          <div class="business-card">
+            <i class="fa-solid fa-robot"></i>
+            <h3>Automação & Inteligência Artificial</h3>
+            <p>
+              Atendimento automatizado no WhatsApp, integração com bancos de
+              dados, extração de documentos e fluxos que reduzem trabalho
+              manual.
+            </p>
+            <a
+              href="https://wa.me/5527992584747?text=Olá%20Bruno!%20Tenho%20interesse%20em%20automação%20com%20IA%20para%20minha%20empresa."
+              target="_blank"
+              class="business-link"
+              >Solicitar diagnóstico →</a
+            >
+          </div>
+
+          <div class="business-card">
+            <i class="fa-solid fa-microchip"></i>
+            <h3>Hardware, IoT & Prototipagem</h3>
+            <p>
+              Projetos embarcados com ESP32, sensores, telemetria, desenho de
+              placas (KiCad) e peças/enclosures sob medida em impressão 3D.
+            </p>
+            <a
+              href="https://wa.me/5527992584747?text=Olá%20Bruno!%20Gostaria%20de%20conversar%20sobre%20um%20projeto%20de%20hardware/IoT."
+              target="_blank"
+              class="business-link"
+              >Falar sobre projeto →</a
+            >
+          </div>
+
+          <div class="business-card">
+            <i class="fa-solid fa-handshake"></i>
+            <h3>Software Sob Medida & Parcerias</h3>
+            <p>
+              Desenvolvimento de plataformas web, aplicativos e integrações
+              específicas, além de parcerias comerciais para representação de
+              sistemas.
+            </p>
+            <a
+              href="https://wa.me/5527992584747?text=Olá%20Bruno!%20Gostaria%20de%20propor%20uma%20parceria%20ou%20projeto%20sob%20medida."
+              target="_blank"
+              class="business-link"
+              >Propor parceria →</a
+            >
+          </div>
+        </div>
+      </div>
     </section>
 
-    <footer style="text-align: center; padding: 40px; color: #555;">
-        <p>© 2026 PsyNet Tecnologia | Assistência Técnica em Vila Velha - ES</p>
+    <!-- 3. PROJETO EM DESTAQUE -->
+    {% if destaque %}
+    <section class="section-block">
+      <div class="wrap">
+        <div class="featured-box">
+          <div>
+            <span
+              style="
+                display: inline-block;
+                background: rgba(0, 180, 216, 0.18);
+                color: var(--primary);
+                font-size: 0.8rem;
+                font-weight: 700;
+                padding: 5px 12px;
+                border-radius: 999px;
+                margin-bottom: 12px;
+              "
+            >
+              DESTAQUE • {{ destaque.categoria }}
+            </span>
+            <h2 style="font-size: 1.9rem; margin: 0 0 12px 0">
+              {{ destaque.nome }}
+            </h2>
+            <p style="color: #d1d5db; line-height: 1.6; margin: 0 0 16px 0">
+              {{ destaque.resumo }}
+            </p>
+
+            {% if destaque.valor %}
+            <p
+              style="
+                color: #4ade80;
+                font-size: 1.15rem;
+                font-weight: 800;
+                margin: 0 0 20px 0;
+              "
+            >
+              {{ destaque.valor }}
+            </p>
+            {% endif %}
+
+            <div class="cta-row">
+              <button
+                onclick="abrirModal({{ destaque.id }})"
+                class="btn-primary-psynet"
+              >
+                <i class="fa-solid fa-eye"></i> Ver Apresentação Completa
+              </button>
+
+              {% if destaque.link_pagamento %}
+              <a
+                href="{{ destaque.link_pagamento }}"
+                target="_blank"
+                class="btn-green-psynet"
+              >
+                <i class="fa-solid fa-credit-card"></i> Adquirir Agora
+              </a>
+              {% elif destaque.link_demo %}
+              <a href="{{ destaque.link_demo }}" class="btn-green-psynet">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i> Acessar
+                Página do Produto
+              </a>
+              {% else %}
+              <a
+                href="{{ destaque.whatsapp_url }}"
+                target="_blank"
+                class="btn-green-psynet"
+              >
+                <i class="fa-brands fa-whatsapp"></i> Negociar Projeto
+              </a>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="media-frame">
+            {% if destaque.youtube_embed %}
+            <iframe src="{{ destaque.youtube_embed }}" allowfullscreen></iframe>
+            {% elif destaque.video_arquivo %}
+            <video
+              controls
+              src="{{ url_for('static', filename=destaque.video_arquivo) }}"
+            ></video>
+            {% elif destaque.capa %}
+            <img
+              src="{{ url_for('static', filename=destaque.capa) }}"
+              alt="{{ destaque.nome }}"
+            />
+            {% else %}
+            <img
+              src="{{ url_for('static', filename='img/logo.png') }}"
+              alt="PsyNet"
+              style="width: 140px; height: 140px; object-fit: contain"
+            />
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- 4. VITRINE DE PROJETOS, PROGRAMAS E APLICATIVOS -->
+    <section id="projetos" class="section-block" style="padding-bottom: 80px">
+      <div class="wrap">
+        <div
+          class="section-header"
+          style="
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 12px;
+          "
+        >
+          <div>
+            <h2>
+              Portfólio &
+              <span style="color: var(--primary)">Soluções Disponíveis</span>
+            </h2>
+            <p>
+              Clique em qualquer projeto para ver fotos, vídeos, detalhes
+              técnicos e condições comerciais.
+            </p>
+          </div>
+          <span style="color: #9ca3af; font-size: 0.9rem"
+            >{{ projetos|length }} projeto(s) publicado(s)</span
+          >
+        </div>
+
+        <div class="filter-bar">
+          <button
+            class="filter-btn active"
+            onclick="filtrarCategoria('todos', this)"
+          >
+            Todos
+          </button>
+          <button
+            class="filter-btn"
+            onclick="filtrarCategoria('Sistemas & SaaS', this)"
+          >
+            Sistemas & SaaS
+          </button>
+          <button
+            class="filter-btn"
+            onclick="filtrarCategoria('Automação & IA', this)"
+          >
+            Automação & IA
+          </button>
+          <button
+            class="filter-btn"
+            onclick="filtrarCategoria('Aplicativos & Jogos', this)"
+          >
+            Aplicativos & Jogos
+          </button>
+          <button
+            class="filter-btn"
+            onclick="filtrarCategoria('Hardware & IoT', this)"
+          >
+            Hardware & IoT
+          </button>
+        </div>
+
+        <div class="projects-grid" id="gridProjetos">
+          {% for p in projetos %}
+          <article class="project-card" data-categoria="{{ p.categoria }}">
+            <div>
+              <div class="project-thumb">
+                {% if p.capa %}
+                <img
+                  src="{{ url_for('static', filename=p.capa) }}"
+                  alt="{{ p.nome }}"
+                />
+                {% elif p.video_arquivo %}
+                <video
+                  src="{{ url_for('static', filename=p.video_arquivo) }}"
+                ></video>
+                {% elif p.youtube_embed %}
+                <iframe
+                  src="{{ p.youtube_embed }}"
+                  style="width: 100%; height: 100%; border: 0"
+                  allowfullscreen
+                ></iframe>
+                {% else %}
+                <img
+                  src="{{ url_for('static', filename='img/logo.png') }}"
+                  alt="PsyNet"
+                  style="
+                    width: 96px;
+                    height: 96px;
+                    object-fit: contain;
+                    opacity: 0.85;
+                  "
+                />
+                {% endif %}
+
+                <span class="badge-cat">{{ p.categoria }}</span>
+                <span class="badge-model">{{ p.modelo_negocio }}</span>
+              </div>
+
+              <div class="project-content">
+                <h3>{{ p.nome }}</h3>
+                <p>{{ p.resumo }}</p>
+              </div>
+            </div>
+
+            <div class="project-footer">
+              <div class="project-price">
+                {{ p.valor if p.valor else 'Sob consulta' }}
+              </div>
+
+              <div class="project-actions">
+                <button
+                  onclick="abrirModal({{ p.id }})"
+                  class="btn-ghost-psynet"
+                  style="
+                    flex: 1;
+                    justify-content: center;
+                    padding: 10px 14px;
+                    font-size: 0.9rem;
+                  "
+                >
+                  <i class="fa-solid fa-photo-film"></i> Ver Detalhes
+                </button>
+
+                {% if p.link_pagamento %}
+                <a
+                  href="{{ p.link_pagamento }}"
+                  target="_blank"
+                  class="btn-green-psynet"
+                  style="padding: 10px 14px; font-size: 0.9rem"
+                >
+                  Comprar
+                </a>
+                {% elif p.link_demo %}
+                <a
+                  href="{{ p.link_demo }}"
+                  class="btn-primary-psynet"
+                  style="padding: 10px 14px; font-size: 0.9rem"
+                >
+                  Abrir
+                </a>
+                {% else %}
+                <a
+                  href="{{ p.whatsapp_url }}"
+                  target="_blank"
+                  class="btn-green-psynet"
+                  style="padding: 10px 14px; font-size: 0.9rem"
+                >
+                  Negociar
+                </a>
+                {% endif %}
+              </div>
+            </div>
+          </article>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <footer
+      style="
+        text-align: center;
+        padding: 40px 20px;
+        color: #6b7280;
+        border-top: 1px solid var(--border-subtle);
+      "
+    >
+      <p style="margin: 0 0 8px 0">
+        © 2026 Bruno de Alencar • PsyNet Tecnologia (psynet.net.br)
+      </p>
+      <p style="margin: 0 0 10px 0; font-size: 0.85rem">
+        Sistemas, Automação & Hardware • Vila Velha - ES
+      </p>
+      <a
+        href="/admin"
+        style="color: #4b5563; font-size: 0.78rem; text-decoration: none"
+        >Painel de Projetos</a
+      >
     </footer>
 
-    <!-- BOTÃO WHATSAPP FLUTUANTE ADICIONADO AQUI -->
-    <a href="https://wa.me/5527992584747" target="_blank" class="whatsapp-float" title="Fale com a PsyNet no WhatsApp">
-        <i class="fa-brands fa-whatsapp"></i>
+    <a
+      href="https://wa.me/5527992584747"
+      target="_blank"
+      class="whatsapp-float"
+      title="Fale com Bruno de Alencar no WhatsApp"
+    >
+      <i class="fa-brands fa-whatsapp"></i>
     </a>
 
-</body>
+    <!-- MODAL DE APRESENTAÇÃO DO PROJETO -->
+    <div
+      id="modalProjeto"
+      class="modal-backdrop"
+      onclick="if (event.target === this) fecharModal();"
+    >
+      <div class="modal-box">
+        <div
+          style="
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 16px;
+            margin-bottom: 18px;
+          "
+        >
+          <div>
+            <span
+              id="modalCategoria"
+              style="
+                color: var(--primary);
+                font-size: 0.82rem;
+                font-weight: 700;
+                text-transform: uppercase;
+              "
+            ></span>
+            <h3
+              id="modalTitulo"
+              style="margin: 4px 0 0 0; font-size: 1.65rem; color: #fff"
+            ></h3>
+          </div>
+          <button
+            onclick="fecharModal()"
+            style="
+              background: none;
+              border: none;
+              color: #9ca3af;
+              font-size: 1.8rem;
+              cursor: pointer;
+              line-height: 1;
+            "
+          >
+            &times;
+          </button>
+        </div>
+
+        <div id="modalMidia"></div>
+
+        <div style="margin-top: 20px">
+          <h4
+            style="
+              color: #9ca3af;
+              font-size: 0.85rem;
+              text-transform: uppercase;
+              letter-spacing: 0.05em;
+              margin-bottom: 8px;
+            "
+          >
+            Explicação & Escopo
+          </h4>
+          <p
+            id="modalDescricao"
+            style="
+              color: #e5e7eb;
+              line-height: 1.65;
+              white-space: pre-line;
+              margin: 0;
+            "
+          ></p>
+        </div>
+
+        <div
+          style="
+            margin-top: 24px;
+            padding-top: 18px;
+            border-top: 1px solid var(--border-subtle);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 14px;
+          "
+        >
+          <div>
+            <span style="display: block; font-size: 0.8rem; color: #9ca3af"
+              >Modelo / Investimento</span
+            >
+            <strong
+              id="modalValor"
+              style="color: #4ade80; font-size: 1.15rem"
+            ></strong>
+          </div>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 10px">
+            <a
+              id="modalBtnDemo"
+              href="#"
+              class="btn-ghost-psynet"
+              style="display: none"
+            >
+              <i class="fa-solid fa-arrow-up-right-from-square"></i> Página /
+              Demo
+            </a>
+            <a
+              id="modalBtnComprar"
+              href="#"
+              target="_blank"
+              class="btn-green-psynet"
+              style="display: none"
+            >
+              <i class="fa-solid fa-credit-card"></i> Comprar / Assinar
+            </a>
+            <a
+              id="modalBtnWhats"
+              href="#"
+              target="_blank"
+              class="btn-primary-psynet"
+            >
+              <i class="fa-brands fa-whatsapp"></i> Falar com Bruno
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const PROJETOS_DATA = {{ projetos | tojson }};
+      const STATIC_BASE = "{{ url_for('static', filename='') }}";
+
+      function filtrarCategoria(cat, btn) {
+          document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+
+          document.querySelectorAll('.project-card').forEach(card => {
+              if (cat === 'todos' || card.dataset.categoria === cat) {
+                  card.style.display = 'flex';
+              } else {
+                  card.style.display = 'none';
+              }
+          });
+      }
+
+      function abrirModal(id) {
+          const p = PROJETOS_DATA.find(item => item.id === id);
+          if (!p) return;
+
+          document.getElementById('modalCategoria').textContent = `${p.categoria} • ${p.modelo_negocio}`;
+          document.getElementById('modalTitulo').textContent = p.nome;
+          document.getElementById('modalDescricao').textContent = p.descricao;
+          document.getElementById('modalValor').textContent = p.valor || 'Sob consulta / Proposta comercial';
+          document.getElementById('modalBtnWhats').href = p.whatsapp_url;
+
+          const btnComprar = document.getElementById('modalBtnComprar');
+          if (p.link_pagamento) {
+              btnComprar.href = p.link_pagamento;
+              btnComprar.style.display = 'inline-flex';
+          } else {
+              btnComprar.style.display = 'none';
+          }
+
+          const btnDemo = document.getElementById('modalBtnDemo');
+          if (p.link_demo) {
+              btnDemo.href = p.link_demo;
+              btnDemo.style.display = 'inline-flex';
+          } else {
+              btnDemo.style.display = 'none';
+          }
+
+          const midia = document.getElementById('modalMidia');
+          midia.innerHTML = '';
+
+          if (p.youtube_embed) {
+              midia.innerHTML += `
+                  <div class="media-frame">
+                      <iframe src="${p.youtube_embed}" allowfullscreen></iframe>
+                  </div>`;
+          } else if (p.video_arquivo) {
+              midia.innerHTML += `
+                  <div class="media-frame">
+                      <video controls src="${STATIC_BASE}${p.video_arquivo}"></video>
+                  </div>`;
+          }
+
+          if (p.fotos && p.fotos.length > 0) {
+              const galeria = document.createElement('div');
+              galeria.className = 'modal-gallery';
+              p.fotos.forEach(foto => {
+                  galeria.innerHTML += `<img src="${STATIC_BASE}${foto}" alt="${p.nome}">`;
+              });
+              midia.appendChild(galeria);
+          }
+
+          document.getElementById('modalProjeto').classList.add('open');
+      }
+
+      function fecharModal() {
+          document.getElementById('modalProjeto').classList.remove('open');
+          document.getElementById('modalMidia').innerHTML = '';
+      }
+    </script>
+  </body>
 </html>

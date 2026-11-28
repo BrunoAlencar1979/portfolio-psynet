@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Projetos • PsyNet</title>
+    <style>
+        body {
+            background: #0a0a0c;
+            color: #f3f4f6;
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 24px 16px 60px;
+        }
+        .container {
+            max-width: 880px;
+            margin: 0 auto;
+        }
+        .card {
+            background: #14161d;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+        h1, h2 { margin-top: 0; color: #00b4d8; }
+        label {
+            display: block;
+            font-size: 0.88rem;
+            color: #9ca3af;
+            margin-bottom: 6px;
+            margin-top: 14px;
+        }
+        input[type="text"],
+        input[type="password"],
+        input[type="url"],
+        select,
+        textarea {
+            width: 100%;
+            box-sizing: border-box;
+            background: #0a0a0c;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #fff;
+            padding: 10px 12px;
+            border-radius: 10px;
+            font-size: 0.95rem;
+        }
+        input[type="file"] {
+            width: 100%;
+            box-sizing: border-box;
+            background: #0a0a0c;
+            border: 1px dashed rgba(0, 180, 216, 0.4);
+            color: #cbd5e1;
+            padding: 10px;
+            border-radius: 10px;
+        }
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 16px;
+        }
+        .btn {
+            background: #27ae60;
+            color: #fff;
+            border: none;
+            padding: 12px 22px;
+            border-radius: 10px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 18px;
+            text-decoration: none;
+            display: inline-block;
+            font-size: 0.9rem;
+        }
+        .btn-blue { background: #00b4d8; color: #041014; }
+        .btn-amber { background: #f59e0b; color: #041014; }
+        .btn-red { background: #dc2626; padding: 8px 14px; margin-top: 0; }
+        .btn-small { padding: 8px 14px; margin-top: 0; }
+        .alert {
+            padding: 12px 16px;
+            border-radius: 10px;
+            margin-bottom: 16px;
+            background: rgba(39, 174, 96, 0.2);
+            border: 1px solid #27ae60;
+        }
+        .alert.erro {
+            background: rgba(220, 38, 38, 0.2);
+            border-color: #dc2626;
+        }
+        .item-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 12px;
+            margin-bottom: 10px;
+            background: #0e1015;
+        }
+        .thumb-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 12px;
+            margin-top: 12px;
+        }
+        .thumb-item {
+            background: #0a0a0c;
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 10px;
+            padding: 8px;
+            text-align: center;
+        }
+        .thumb-item img {
+            width: 100%;
+            height: 85px;
+            object-fit: cover;
+            border-radius: 6px;
+            margin-bottom: 6px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for cat, msg in messages %}
+                <div class="alert {{ cat }}">{{ msg }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    {% if modo == 'login' %}
+    <div class="card" style="max-width: 400px; margin: 80px auto;">
+        <h1>PsyNet Admin</h1>
+        <form method="POST">
+            <label>Senha de Administrador</label>
+            <input type="password" name="senha" required>
+            <button type="submit" class="btn btn-blue" style="width: 100%;">Entrar</button>
+        </form>
+    </div>
+    {% else %}
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h1 style="margin: 0;">Vitrine de Projetos • PsyNet</h1>
+        <div style="display: flex; gap: 10px;">
+            <a href="/" target="_blank" class="btn btn-blue btn-small">Abrir Site</a>
+            <a href="/admin/logout" class="btn btn-red">Sair</a>
+        </div>
+    </div>
+
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h2>{{ 'Editar Projeto: ' + projeto_edit.nome if projeto_edit else 'Publicar Novo Projeto / Produto' }}</h2>
+            {% if projeto_edit %}
+                <a href="/admin" class="btn btn-blue btn-small">+ Novo Projeto</a>
+            {% endif %}
+        </div>
+
+        <form method="POST"
+              action="{{ url_for('admin_editar', projeto_id=projeto_edit.id) if projeto_edit else url_for('admin_painel') }}"
+              enctype="multipart/form-data">
+
+            <div class="grid-2">
+                <div>
+                    <label>Nome do Projeto, Programa ou Aplicativo *</label>
+                    <input type="text" name="nome" required
+                           value="{{ projeto_edit.nome if projeto_edit else '' }}"
+                           placeholder="Ex: Automação WhatsApp com IA">
+                </div>
+                <div>
+                    <label>Categoria *</label>
+                    {% set cat_atual = projeto_edit.categoria if projeto_edit else 'Sistemas & SaaS' %}
+                    <select name="categoria">
+                        {% for c in ['Sistemas & SaaS', 'Automação & IA', 'Aplicativos & Jogos', 'Hardware & IoT'] %}
+                            <option value="{{ c }}" {{ 'selected' if cat_atual == c else '' }}>{{ c }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div>
+                    <label>Modelo de Negócio *</label>
+                    {% set mod_atual = projeto_edit.modelo_negocio if projeto_edit else 'Assinatura / SaaS' %}
+                    <select name="modelo_negocio">
+                        {% for m in ['Assinatura / SaaS', 'Licença / Venda Direta', 'Projeto Sob Encomenda', 'Parceria Comercial', 'Assinatura + Licença'] %}
+                            <option value="{{ m }}" {{ 'selected' if mod_atual == m else '' }}>{{ m }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label>Valor ou Condição (opcional)</label>
+                    <input type="text" name="valor"
+                           value="{{ projeto_edit.valor if projeto_edit else '' }}"
+                           placeholder="Ex: R$ 149,90/mês ou Sob consulta">
+                </div>
+            </div>
+
+            <label>Resumo curto (aparece no card da página inicial) *</label>
+            <input type="text" name="resumo" required
+                   value="{{ projeto_edit.resumo if projeto_edit else '' }}"
+                   placeholder="Resumo direto do problema que resolve e para quem serve.">
+
+            <label>Explicação completa (aparece ao clicar no projeto) *</label>
+            <textarea name="descricao" rows="5" required
+                      placeholder="Detalhe funcionalidades, diferenciais, tecnologias usadas e benefícios para o cliente...">{{ projeto_edit.descricao if projeto_edit else '' }}</textarea>
+
+            <div class="grid-2">
+                <div>
+                    <label>Link de Pagamento (Stripe, Mercado Pago, etc. — opcional)</label>
+                    <input type="url" name="link_pagamento"
+                           value="{{ projeto_edit.link_pagamento if projeto_edit else '' }}"
+                           placeholder="https://...">
+                </div>
+                <div>
+                    <label>Link de Página Interna / Demo (opcional)</label>
+                    <input type="text" name="link_demo"
+                           value="{{ projeto_edit.link_demo if projeto_edit else '' }}"
+                           placeholder="Ex: /erp ou https://...">
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div>
+                    <label>{{ 'Adicionar mais fotos' if projeto_edit else 'Fotos do Projeto (pode selecionar várias)' }}</label>
+                    <input type="file" name="fotos" multiple accept="image/*">
+                </div>
+                <div>
+                    <label>{{ 'Substituir vídeo local (MP4/WebM)' if projeto_edit else 'Vídeo Demonstrativo Local (MP4/WebM — opcional)' }}</label>
+                    <input type="file" name="video_arquivo" accept="video/mp4,video/webm,video/ogg">
+                    {% if projeto_edit and projeto_edit.video_arquivo %}
+                        <label style="display: flex; align-items: center; gap: 6px; color: #fca5a5; margin-top: 8px;">
+                            <input type="checkbox" name="remover_video">
+                            Remover vídeo local atual
+                        </label>
+                    {% endif %}
+                </div>
+            </div>
+
+            <label>Ou Link de Vídeo no YouTube (opcional)</label>
+            <input type="url" name="video_url"
+                   value="{{ projeto_edit.video_url if projeto_edit else '' }}"
+                   placeholder="https://www.youtube.com/watch?v=...">
+
+            <label style="display: flex; align-items: center; gap: 8px; color: #e5e7eb; cursor: pointer;">
+                <input type="checkbox" name="destaque" {{ 'checked' if projeto_edit and projeto_edit.destaque else '' }}>
+                Exibir este projeto como <strong>Destaque Principal</strong> no topo do site
+            </label>
+
+            <button type="submit" class="btn">
+                {{ 'Salvar Alterações' if projeto_edit else 'Publicar no Site' }}
+            </button>
+        </form>
+
+        {% if projeto_edit and projeto_edit.fotos_detalhes %}
+        <div style="margin-top: 24px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.1);">
+            <h3 style="font-size: 1rem; color: #9ca3af; margin-top: 0;">Fotos atuais deste projeto</h3>
+            <div class="thumb-grid">
+                {% for f in projeto_edit.fotos_detalhes %}
+                <div class="thumb-item">
+                    <img src="{{ url_for('static', filename=f.arquivo) }}" alt="Foto">
+                    <form method="POST" action="{{ url_for('admin_excluir_foto', foto_id=f.id) }}">
+                        <input type="hidden" name="projeto_id" value="{{ projeto_edit.id }}">
+                        <button type="submit" class="btn btn-red" style="width: 100%; font-size: 0.78rem; padding: 6px;">Remover</button>
+                    </form>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h2>Projetos Publicados ({{ projetos|length }})</h2>
+        {% for p in projetos %}
+        <div class="item-row">
+            <div>
+                <strong>{{ p.nome }}</strong>
+                {% if p.destaque %}
+                    <span style="background: rgba(0,180,216,0.2); color: #00b4d8; font-size: 0.75rem; padding: 2px 8px; border-radius: 6px; margin-left: 6px;">Destaque</span>
+                {% endif %}
+                <div style="font-size: 0.85rem; color: #9ca3af; margin-top: 4px;">
+                    {{ p.categoria }} • {{ p.modelo_negocio }} • {{ p.valor or 'Sob consulta' }} • {{ p.fotos|length }} foto(s)
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <a href="{{ url_for('admin_editar', projeto_id=p.id) }}" class="btn btn-amber btn-small">Editar</a>
+                {% if not p.destaque %}
+                <form method="POST" action="{{ url_for('admin_destaque', projeto_id=p.id) }}">
+                    <button type="submit" class="btn btn-blue btn-small">Destacar</button>
+                </form>
+                {% endif %}
+                <form method="POST" action="{{ url_for('admin_excluir', projeto_id=p.id) }}" onsubmit="return confirm('Excluir este projeto?')">
+                    <button type="submit" class="btn btn-red">Excluir</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+</body>
+</html>

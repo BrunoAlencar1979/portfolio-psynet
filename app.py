@@ -1,94 +1,517 @@
 import os
+import re
 import json
+import sqlite3
 import smtplib
-from email.mime.text import MIMEText
-from oauth2client.service_account import ServiceAccountCredentials
-import gspread
 from datetime import datetime
-from flask import Flask, render_template, request, send_from_directory
+from functools import wraps
+from urllib.parse import quote
+from email.mime.text import MIMEText
+
+import gspread
+from oauth2client.service_account import ServiceAccountCredentials
+from flask import (
+    Flask,
+    flash,
+    redirect,
+    render_template,
+    request,
+    send_from_directory,
+    session,
+    url_for,
+)
+from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY", "psynet-chave-secreta-2026")
 
-# --- CONFIGURAÇÃO DE E-MAIL (NOTIFICAÇÃO) ---
+ADMIN_SENHA = os.environ.get("ADMIN_SENHA", "psynet2026")
+WHATSAPP_NUMERO = "5527992584747"
+
+BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+DB_PATH = os.path.join(BASE_DIR, "psynet_portfolio.db")
+UPLOAD_FOTOS = os.path.join(BASE_DIR, "static", "uploads", "fotos")
+UPLOAD_VIDEOS = os.path.join(BASE_DIR, "static", "uploads", "videos")
+
+os.makedirs(UPLOAD_FOTOS, exist_ok=True)
+os.makedirs(UPLOAD_VIDEOS, exist_ok=True)
+
+EXTENSOES_FOTO = {"png", "jpg", "jpeg", "webp", "gif"}
+EXTENSOES_VIDEO = {"mp4", "webm", "ogg"}
+
+
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    with get_db() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS projetos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nome TEXT NOT NULL,
+                categoria TEXT NOT NULL,
+                modelo_negocio TEXT NOT NULL,
+                resumo TEXT NOT NULL,
+                descricao TEXT NOT NULL,
+                valor TEXT,
+                link_pagamento TEXT,
+                link_demo TEXT,
+                video_url TEXT,
+                video_arquivo TEXT,
+                destaque INTEGER DEFAULT 0,
+                criado_em TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS projeto_fotos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                projeto_id INTEGER NOT NULL,
+                arquivo TEXT NOT NULL,
+                FOREIGN KEY (projeto_id) REFERENCES projetos (id) ON DELETE CASCADE
+            )
+            """
+        )
+
+        total = conn.execute("SELECT COUNT(*) FROM projetos").fetchone()[0]
+        if total == 0:
+            agora = datetime.now().strftime("%d/%m/%Y")
+            conn.execute(
+                """
+                INSERT INTO projetos (
+                    nome, categoria, modelo_negocio, resumo, descricao,
+                    valor, link_pagamento, link_demo, video_url, destaque, criado_em
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "PsyNet ERP V50 (SaaS & Desktop Híbrido)",
+                    "Sistemas & SaaS",
+                    "Assinatura + Licença",
+                    "Sistema completo de gestão comercial e PDV para oficinas e autocenters com IA integrada para cotação de peças e emissão de PDFs.",
+                    "Desenvolvido com arquitetura híbrida (Desktop de alta performance + Nuvem), o PsyNet ERP V50 oferece controle de Ordens de Serviço, estoque, financeiro blindado, CRM de clientes, assistente de preços com Inteligência Artificial (Gemini), disparo direto no WhatsApp e módulo fiscal NF-e.",
+                    "A partir de R$ 89,90/mês",
+                    "",
+                    "/erp",
+                    "https://www.youtube.com/watch?v=7YzXQvQloaI",
+                    1,
+                    agora,
+                ),
+            )
+            conn.execute(
+                """
+                INSERT INTO projetos (
+                    nome, categoria, modelo_negocio, resumo, descricao,
+                    valor, link_pagamento, link_demo, video_url, destaque, criado_em
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "IoT & Dashcam Cloud Gateway",
+                    "Hardware & IoT",
+                    "Projeto Sob Encomenda",
+                    "Gateway embarcado com ESP32 e conectividade 4G para captura e upload automatizado de vídeos e telemetria em tempo real.",
+                    "Solução de engenharia embarcada combinando microcontroladores ESP32, modems celulares 4G e integração em nuvem para monitoramento veicular, transmissão de eventos e automação remota.",
+                    "Sob consulta / Projeto dedicado",
+                    "",
+                    "",
+                    "",
+                    0,
+                    agora,
+                ),
+            )
+
+
+def arquivo_permitido(filename, extensoes):
+    return "." in filename and filename.rsplit(".", 1)[1].lower() in extensoes
+
+
+def extrair_youtube_embed(url):
+    if not url:
+        return None
+    padrao = r"(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})"
+    match = re.search(padrao, url)
+    if match:
+        return f"https://www.youtube.com/embed/{match.group(1)}"
+    return None
+
+
+def login_obrigatorio(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not session.get("admin_logado"):
+            return redirect(url_for("admin_login"))
+        return f(*args, **kwargs)
+
+    return decorated
+
+
+def carregar_projetos():
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM projetos ORDER BY destaque DESC, id DESC"
+        ).fetchall()
+
+        projetos = []
+        for row in rows:
+            p = dict(row)
+            fotos = conn.execute(
+                "SELECT id, arquivo FROM projeto_fotos WHERE projeto_id = ? ORDER BY id ASC",
+                (p["id"],),
+            ).fetchall()
+            p["fotos_detalhes"] = [dict(f) for f in fotos]
+            p["fotos"] = [f["arquivo"] for f in fotos]
+            p["capa"] = p["fotos"][0] if p["fotos"] else None
+            p["youtube_embed"] = extrair_youtube_embed(p["video_url"])
+
+            msg_whats = quote(
+                f"Olá Bruno! Vi o projeto *{p['nome']}* no seu portfólio (psynet.net.br) e gostaria de conversar sobre negócios/contratação."
+            )
+            p["whatsapp_url"] = f"https://wa.me/{WHATSAPP_NUMERO}?text={msg_whats}"
+            projetos.append(p)
+        return projetos
+
+
 def enviar_alerta_lead(nome, whatsapp):
-    # Configurado para usar variáveis de ambiente por segurança
-    EMAIL_ORIGEM = os.environ.get('EMAIL_USER') 
-    SENHA_APP = os.environ.get('EMAIL_PASS')
-    
+    EMAIL_ORIGEM = os.environ.get("EMAIL_USER")
+    SENHA_APP = os.environ.get("EMAIL_PASS")
+
     if not EMAIL_ORIGEM or not SENHA_APP:
-        return # Pula se não houver configuração
+        return
 
     msg = MIMEText(f"Novo Lead no Site PsyNet!\n\nNome: {nome}\nWhatsApp: {whatsapp}")
-    msg['Subject'] = f"🚀 Novo Lead: {nome}"
-    msg['From'] = EMAIL_ORIGEM
-    msg['To'] = EMAIL_ORIGEM # Envia para você mesmo
+    msg["Subject"] = f"🚀 Novo Lead: {nome}"
+    msg["From"] = EMAIL_ORIGEM
+    msg["To"] = EMAIL_ORIGEM
 
     try:
-        with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
             server.login(EMAIL_ORIGEM, SENHA_APP)
             server.send_message(msg)
     except Exception as e:
         print(f"Erro ao enviar e-mail: {e}")
 
-# --- FUNÇÃO DE CONECTAR NA PLANILHA ---
+
 def conectar_planilha():
-    scope = ["https://spreadsheets.google.com/feeds", "https://www.googleapis.com/auth/drive"]
-    chave_secreta_servidor = os.environ.get('GOOGLE_CREDENTIALS')
-    
+    scope = [
+        "https://spreadsheets.google.com/feeds",
+        "https://www.googleapis.com/auth/drive",
+    ]
+    chave_secreta_servidor = os.environ.get("GOOGLE_CREDENTIALS")
+
     if chave_secreta_servidor:
         credenciais_dict = json.loads(chave_secreta_servidor)
         creds = ServiceAccountCredentials.from_json_keyfile_dict(credenciais_dict, scope)
     else:
         creds = ServiceAccountCredentials.from_json_keyfile_name("credenciais.json", scope)
-        
+
     client = gspread.authorize(creds)
     return client.open_by_key("1chg_cheVeBLPS-7mfsXol77IZ2EfIXTk3nZlg8qpAkk")
 
-@app.route('/')
+
+# --- ROTAS PÚBLICAS ---
+@app.route("/")
 def index():
-    return render_template('index.html')
+    projetos = carregar_projetos()
+    destaque = next(
+        (p for p in projetos if p["destaque"] == 1),
+        projetos[0] if projetos else None,
+    )
+    return render_template("index.html", projetos=projetos, destaque=destaque)
 
-@app.route('/erp')
+
+@app.route("/erp")
 def erp():
-    return render_template('erp.html')
+    return render_template("erp.html")
 
-@app.route('/teste-gratis')
+
+@app.route("/teste-gratis")
 def teste_gratis():
-    return render_template('teste_gratis.html')
+    return render_template("teste_gratis.html")
 
-@app.route('/politica-privacidade-rolador-rpg')
+
+@app.route("/politica-privacidade-rolador-rpg")
 def politica_privacidade_rolador_rpg():
-    return render_template('politica_privacidade_rolador_rpg.html')
+    return render_template("politica_privacidade_rolador_rpg.html")
 
-@app.route('/termos-servico-rolador-rpg')
+
+@app.route("/termos-servico-rolador-rpg")
 def termos_servico_rolador_rpg():
-    return render_template('termos_servico_rolador_rpg.html')
+    return render_template("termos_servico_rolador_rpg.html")
 
-@app.route('/app-ads.txt')
+
+@app.route("/app-ads.txt")
 def app_ads_txt():
-    static_dir = os.path.join(app.root_path, 'static')
-    return send_from_directory(static_dir, 'app-ads.txt', mimetype='text/plain; charset=utf-8')
+    static_dir = os.path.join(app.root_path, "static")
+    return send_from_directory(static_dir, "app-ads.txt", mimetype="text/plain; charset=utf-8")
 
-@app.route('/liberar_download', methods=['POST'])
+
+@app.route("/liberar_download", methods=["POST"])
 def liberar_download():
-    nome = request.form.get('nome')
-    whatsapp = request.form.get('whatsapp')
-    
+    nome = request.form.get("nome")
+    whatsapp = request.form.get("whatsapp")
+
     try:
         planilha_mestra = conectar_planilha()
         aba_leads = planilha_mestra.get_worksheet(1)
         data_atual = datetime.now().strftime("%d/%m/%Y")
-        
+
         linha_nova = [nome, whatsapp, data_atual]
         aba_leads.append_row(linha_nova)
-        
-        # Chamada da nova função de notificação
         enviar_alerta_lead(nome, whatsapp)
-        
-        return render_template('download_liberado.html', nome=nome)
+
+        return render_template("download_liberado.html", nome=nome)
     except Exception as e:
         print(f"Erro ao processar lead: {e}")
-        return render_template('download_liberado.html', nome=nome)
+        return render_template("download_liberado.html", nome=nome)
 
-if __name__ == '__main__':
+
+# --- ROTAS ADMINISTRATIVAS ---
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if request.method == "POST":
+        senha = request.form.get("senha", "")
+        if senha == ADMIN_SENHA:
+            session["admin_logado"] = True
+            return redirect(url_for("admin_painel"))
+        flash("Senha incorreta.", "erro")
+    return render_template("admin.html", modo="login")
+
+
+@app.route("/admin/logout")
+def admin_logout():
+    session.pop("admin_logado", None)
+    return redirect(url_for("index"))
+
+
+@app.route("/admin", methods=["GET", "POST"])
+@login_obrigatorio
+def admin_painel():
+    if request.method == "POST":
+        nome = request.form.get("nome", "").strip()
+        categoria = request.form.get("categoria", "Sistemas & SaaS").strip()
+        modelo_negocio = request.form.get("modelo_negocio", "Projeto Sob Encomenda").strip()
+        resumo = request.form.get("resumo", "").strip()
+        descricao = request.form.get("descricao", "").strip()
+        valor = request.form.get("valor", "").strip()
+        link_pagamento = request.form.get("link_pagamento", "").strip()
+        link_demo = request.form.get("link_demo", "").strip()
+        video_url = request.form.get("video_url", "").strip()
+        destaque = 1 if request.form.get("destaque") == "on" else 0
+
+        if not nome or not resumo or not descricao:
+            flash("Preencha o nome, o resumo e a explicação do projeto.", "erro")
+            return redirect(url_for("admin_painel"))
+
+        video_arquivo = None
+        arquivo_vid = request.files.get("video_arquivo")
+        if arquivo_vid and arquivo_vid.filename:
+            if arquivo_permitido(arquivo_vid.filename, EXTENSOES_VIDEO):
+                nome_seguro = f"{datetime.now().strftime('%Y%m%d%H%M%S')}_{secure_filename(arquivo_vid.filename)}"
+                arquivo_vid.save(os.path.join(UPLOAD_VIDEOS, nome_seguro))
+                video_arquivo = f"uploads/videos/{nome_seguro}"
+            else:
+                flash("Formato de vídeo inválido. Use MP4, WebM ou OGG.", "erro")
+                return redirect(url_for("admin_painel"))
+
+        with get_db() as conn:
+            if destaque == 1:
+                conn.execute("UPDATE projetos SET destaque = 0")
+
+            cursor = conn.execute(
+                """
+                INSERT INTO projetos (
+                    nome, categoria, modelo_negocio, resumo, descricao,
+                    valor, link_pagamento, link_demo, video_url, video_arquivo,
+                    destaque, criado_em
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    nome,
+                    categoria,
+                    modelo_negocio,
+                    resumo,
+                    descricao,
+                    valor,
+                    link_pagamento,
+                    link_demo,
+                    video_url,
+                    video_arquivo,
+                    destaque,
+                    datetime.now().strftime("%d/%m/%Y"),
+                ),
+            )
+            projeto_id = cursor.lastrowid
+
+            fotos = request.files.getlist("fotos")
+            for idx, foto in enumerate(fotos):
+                if foto and foto.filename and arquivo_permitido(foto.filename, EXTENSOES_FOTO):
+                    nome_foto = f"{datetime.now().strftime('%Y%m%d%H%M%S')}_{idx}_{secure_filename(foto.filename)}"
+                    foto.save(os.path.join(UPLOAD_FOTOS, nome_foto))
+                    conn.execute(
+                        "INSERT INTO projeto_fotos (projeto_id, arquivo) VALUES (?, ?)",
+                        (projeto_id, f"uploads/fotos/{nome_foto}"),
+                    )
+
+        flash("Projeto publicado com sucesso!", "sucesso")
+        return redirect(url_for("admin_painel"))
+
+    projetos = carregar_projetos()
+    return render_template("admin.html", modo="painel", projetos=projetos, projeto_edit=None)
+
+
+@app.route("/admin/editar/<int:projeto_id>", methods=["GET", "POST"])
+@login_obrigatorio
+def admin_editar(projeto_id):
+    projetos = carregar_projetos()
+    projeto_edit = next((p for p in projetos if p["id"] == projeto_id), None)
+    if not projeto_edit:
+        flash("Projeto não encontrado.", "erro")
+        return redirect(url_for("admin_painel"))
+
+    if request.method == "POST":
+        nome = request.form.get("nome", "").strip()
+        categoria = request.form.get("categoria", "Sistemas & SaaS").strip()
+        modelo_negocio = request.form.get("modelo_negocio", "Projeto Sob Encomenda").strip()
+        resumo = request.form.get("resumo", "").strip()
+        descricao = request.form.get("descricao", "").strip()
+        valor = request.form.get("valor", "").strip()
+        link_pagamento = request.form.get("link_pagamento", "").strip()
+        link_demo = request.form.get("link_demo", "").strip()
+        video_url = request.form.get("video_url", "").strip()
+        destaque = 1 if request.form.get("destaque") == "on" else 0
+        remover_video = request.form.get("remover_video") == "on"
+
+        if not nome or not resumo or not descricao:
+            flash("Preencha o nome, o resumo e a explicação do projeto.", "erro")
+            return redirect(url_for("admin_editar", projeto_id=projeto_id))
+
+        video_arquivo = projeto_edit["video_arquivo"]
+        if remover_video and video_arquivo:
+            caminho_antigo = os.path.join(BASE_DIR, "static", video_arquivo)
+            if os.path.exists(caminho_antigo):
+                os.remove(caminho_antigo)
+            video_arquivo = None
+
+        arquivo_vid = request.files.get("video_arquivo")
+        if arquivo_vid and arquivo_vid.filename:
+            if arquivo_permitido(arquivo_vid.filename, EXTENSOES_VIDEO):
+                if video_arquivo:
+                    caminho_antigo = os.path.join(BASE_DIR, "static", video_arquivo)
+                    if os.path.exists(caminho_antigo):
+                        os.remove(caminho_antigo)
+                nome_seguro = f"{datetime.now().strftime('%Y%m%d%H%M%S')}_{secure_filename(arquivo_vid.filename)}"
+                arquivo_vid.save(os.path.join(UPLOAD_VIDEOS, nome_seguro))
+                video_arquivo = f"uploads/videos/{nome_seguro}"
+            else:
+                flash("Formato de vídeo inválido. Use MP4, WebM ou OGG.", "erro")
+                return redirect(url_for("admin_editar", projeto_id=projeto_id))
+
+        with get_db() as conn:
+            if destaque == 1:
+                conn.execute("UPDATE projetos SET destaque = 0")
+
+            conn.execute(
+                """
+                UPDATE projetos SET
+                    nome = ?, categoria = ?, modelo_negocio = ?, resumo = ?,
+                    descricao = ?, valor = ?, link_pagamento = ?, link_demo = ?,
+                    video_url = ?, video_arquivo = ?, destaque = ?
+                WHERE id = ?
+                """,
+                (
+                    nome,
+                    categoria,
+                    modelo_negocio,
+                    resumo,
+                    descricao,
+                    valor,
+                    link_pagamento,
+                    link_demo,
+                    video_url,
+                    video_arquivo,
+                    destaque,
+                    projeto_id,
+                ),
+            )
+
+            fotos = request.files.getlist("fotos")
+            for idx, foto in enumerate(fotos):
+                if foto and foto.filename and arquivo_permitido(foto.filename, EXTENSOES_FOTO):
+                    nome_foto = f"{datetime.now().strftime('%Y%m%d%H%M%S')}_{idx}_{secure_filename(foto.filename)}"
+                    foto.save(os.path.join(UPLOAD_FOTOS, nome_foto))
+                    conn.execute(
+                        "INSERT INTO projeto_fotos (projeto_id, arquivo) VALUES (?, ?)",
+                        (projeto_id, f"uploads/fotos/{nome_foto}"),
+                    )
+
+        flash("Projeto atualizado com sucesso!", "sucesso")
+        return redirect(url_for("admin_painel"))
+
+    return render_template("admin.html", modo="painel", projetos=projetos, projeto_edit=projeto_edit)
+
+
+@app.route("/admin/foto/excluir/<int:foto_id>", methods=["POST"])
+@login_obrigatorio
+def admin_excluir_foto(foto_id):
+    projeto_id = request.form.get("projeto_id")
+    with get_db() as conn:
+        foto = conn.execute(
+            "SELECT arquivo FROM projeto_fotos WHERE id = ?", (foto_id,)
+        ).fetchone()
+        if foto:
+            caminho = os.path.join(BASE_DIR, "static", foto["arquivo"])
+            if os.path.exists(caminho):
+                os.remove(caminho)
+            conn.execute("DELETE FROM projeto_fotos WHERE id = ?", (foto_id,))
+    flash("Foto removida.", "sucesso")
+    if projeto_id:
+        return redirect(url_for("admin_editar", projeto_id=projeto_id))
+    return redirect(url_for("admin_painel"))
+
+
+@app.route("/admin/destaque/<int:projeto_id>", methods=["POST"])
+@login_obrigatorio
+def admin_destaque(projeto_id):
+    with get_db() as conn:
+        conn.execute("UPDATE projetos SET destaque = 0")
+        conn.execute("UPDATE projetos SET destaque = 1 WHERE id = ?", (projeto_id,))
+    flash("Projeto principal atualizado.", "sucesso")
+    return redirect(url_for("admin_painel"))
+
+
+@app.route("/admin/excluir/<int:projeto_id>", methods=["POST"])
+@login_obrigatorio
+def admin_excluir(projeto_id):
+    with get_db() as conn:
+        fotos = conn.execute(
+            "SELECT arquivo FROM projeto_fotos WHERE projeto_id = ?", (projeto_id,)
+        ).fetchall()
+        proj = conn.execute(
+            "SELECT video_arquivo FROM projetos WHERE id = ?", (projeto_id,)
+        ).fetchone()
+
+        for f in fotos:
+            caminho = os.path.join(BASE_DIR, "static", f["arquivo"])
+            if os.path.exists(caminho):
+                os.remove(caminho)
+
+        if proj and proj["video_arquivo"]:
+            caminho_vid = os.path.join(BASE_DIR, "static", proj["video_arquivo"])
+            if os.path.exists(caminho_vid):
+                os.remove(caminho_vid)
+
+        conn.execute("DELETE FROM projeto_fotos WHERE projeto_id = ?", (projeto_id,))
+        conn.execute("DELETE FROM projetos WHERE id = ?", (projeto_id,))
+
+    flash("Projeto removido.", "sucesso")
+    return redirect(url_for("admin_painel"))
+
+
+init_db()
+
+if __name__ == "__main__":
     app.run(debug=True)
