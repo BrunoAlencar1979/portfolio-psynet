@@ -13,6 +13,7 @@ from oauth2client.service_account import ServiceAccountCredentials
 from flask import (
     Flask,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -21,6 +22,17 @@ from flask import (
     url_for,
 )
 from werkzeug.utils import secure_filename
+
+from licencas import (
+    init_licencas_db,
+    listar_licencas,
+    criar_licenca,
+    atualizar_licenca,
+    renovar_dias_licenca,
+    alternar_bloqueio_licenca,
+    excluir_licenca,
+    validar_chave_api,
+)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "psynet-chave-secreta-2026")
@@ -249,6 +261,35 @@ def app_ads_txt():
     return send_from_directory(static_dir, "app-ads.txt", mimetype="text/plain; charset=utf-8")
 
 
+@app.route("/manifest-licencas.json")
+def manifest_licencas():
+    return jsonify({
+        "name": "PsyNet Licenças",
+        "short_name": "PsyLicenças",
+        "start_url": "/admin/licencas",
+        "display": "standalone",
+        "background_color": "#0a0a0c",
+        "theme_color": "#00b4d8",
+        "icons": [
+            {
+                "src": url_for("static", filename="img/logo.png"),
+                "sizes": "192x192",
+                "type": "image/png",
+            }
+        ],
+    })
+
+
+@app.route("/api/licenca/validar", methods=["POST"])
+def api_validar_licenca():
+    dados = request.get_json(silent=True) or {}
+    resultado = validar_chave_api(
+        chave=dados.get("chave", ""),
+        projeto=dados.get("projeto", ""),
+    )
+    return jsonify(resultado)
+
+
 @app.route("/liberar_download", methods=["POST"])
 def liberar_download():
     nome = request.form.get("nome")
@@ -285,6 +326,70 @@ def admin_login():
 def admin_logout():
     session.pop("admin_logado", None)
     return redirect(url_for("index"))
+
+
+@app.route("/admin/licencas")
+@login_obrigatorio
+def admin_licencas_pwa():
+    _, projetos, _ = listar_licencas()
+    return render_template("licencas_pwa.html", projetos=projetos)
+
+
+@app.route("/api/admin/licencas", methods=["GET", "POST"])
+@login_obrigatorio
+def api_admin_licencas():
+    if request.method == "GET":
+        itens, projetos, resumo = listar_licencas(
+            projeto=request.args.get("projeto", "TODOS"),
+            status=request.args.get("status", "TODOS"),
+            busca=request.args.get("busca", ""),
+        )
+        return jsonify({"itens": itens, "projetos": projetos, "resumo": resumo})
+
+    try:
+        dados = request.get_json(silent=True) or {}
+        criada = criar_licenca(dados)
+        return jsonify(criada), 201
+    except ValueError as e:
+        return jsonify({"erro": str(e)}), 400
+    except Exception as e:
+        return jsonify({"erro": f"Erro ao criar licença: {str(e)}"}), 400
+
+
+@app.route("/api/admin/licencas/<int:licenca_id>", methods=["PUT", "DELETE"])
+@login_obrigatorio
+def api_admin_licenca_item(licenca_id):
+    if request.method == "DELETE":
+        ok = excluir_licenca(licenca_id)
+        if not ok:
+            return jsonify({"erro": "Licença não encontrada."}), 404
+        return jsonify({"ok": True})
+
+    dados = request.get_json(silent=True) or {}
+    atualizada = atualizar_licenca(licenca_id, dados)
+    if not atualizada:
+        return jsonify({"erro": "Licença não encontrada."}), 404
+    return jsonify(atualizada)
+
+
+@app.route("/api/admin/licencas/<int:licenca_id>/renovar", methods=["POST"])
+@login_obrigatorio
+def api_admin_renovar_licenca(licenca_id):
+    dados = request.get_json(silent=True) or {}
+    dias = int(dados.get("dias") or 30)
+    atualizada = renovar_dias_licenca(licenca_id, dias=dias)
+    if not atualizada:
+        return jsonify({"erro": "Licença não encontrada."}), 404
+    return jsonify(atualizada)
+
+
+@app.route("/api/admin/licencas/<int:licenca_id>/toggle-bloqueio", methods=["POST"])
+@login_obrigatorio
+def api_admin_toggle_bloqueio(licenca_id):
+    atualizada = alternar_bloqueio_licenca(licenca_id)
+    if not atualizada:
+        return jsonify({"erro": "Licença não encontrada."}), 404
+    return jsonify(atualizada)
 
 
 @app.route("/admin", methods=["GET", "POST"])
@@ -512,6 +617,7 @@ def admin_excluir(projeto_id):
 
 
 init_db()
+init_licencas_db()
 
 if __name__ == "__main__":
     app.run(debug=True)

@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="pt-br">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#00b4d8" />
+    <link rel="manifest" href="/manifest-licencas.json" />
+    <title>Central de Licenças PWA • PsyNet</title>
+    <style>
+      body {
+        background: #0a0a0c;
+        color: #f3f4f6;
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+        margin: 0;
+        padding: 20px 14px 70px;
+      }
+      .container {
+        max-width: 980px;
+        margin: 0 auto;
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 18px;
+      }
+      h1,
+      h2 {
+        margin: 0;
+        color: #00b4d8;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+        gap: 10px;
+        margin-bottom: 18px;
+      }
+      .stat {
+        background: #14161d;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 12px;
+        padding: 12px;
+      }
+      .stat .lbl {
+        font-size: 0.78rem;
+        color: #9ca3af;
+      }
+      .stat .num {
+        font-size: 1.45rem;
+        font-weight: 800;
+        margin-top: 4px;
+      }
+      .card {
+        background: #14161d;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 16px;
+        padding: 18px;
+        margin-bottom: 18px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 12px;
+      }
+      label {
+        display: block;
+        font-size: 0.82rem;
+        color: #9ca3af;
+        margin-bottom: 5px;
+        margin-top: 10px;
+      }
+      input,
+      select,
+      textarea {
+        width: 100%;
+        box-sizing: border-box;
+        background: #0a0a0c;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #fff;
+        padding: 9px 11px;
+        border-radius: 9px;
+        font-size: 0.92rem;
+      }
+      .btn {
+        border: none;
+        border-radius: 9px;
+        padding: 9px 14px;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.85rem;
+        color: #fff;
+      }
+      .btn-green {
+        background: #27ae60;
+      }
+      .btn-blue {
+        background: #00b4d8;
+        color: #041014;
+      }
+      .btn-amber {
+        background: #f59e0b;
+        color: #041014;
+      }
+      .btn-red {
+        background: #dc2626;
+      }
+      .btn-gray {
+        background: #272b38;
+      }
+      .lic-card {
+        background: #0e1015;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 12px;
+        padding: 14px;
+        margin-bottom: 12px;
+      }
+      .lic-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+      .badge {
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 800;
+        text-transform: uppercase;
+      }
+      .b-ativa {
+        background: rgba(39, 174, 96, 0.2);
+        color: #4ade80;
+        border: 1px solid #27ae60;
+      }
+      .b-teste {
+        background: rgba(0, 180, 216, 0.2);
+        color: #38bdf8;
+        border: 1px solid #00b4d8;
+      }
+      .b-bloqueada,
+      .b-vencida {
+        background: rgba(220, 38, 38, 0.2);
+        color: #f87171;
+        border: 1px solid #dc2626;
+      }
+      .chave-box {
+        font-family: monospace;
+        background: #07080b;
+        padding: 6px 10px;
+        border-radius: 7px;
+        border: 1px dashed rgba(0, 180, 216, 0.45);
+        color: #67e8f9;
+        font-size: 0.92rem;
+        display: inline-block;
+        margin-top: 8px;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-top: 12px;
+      }
+      .toast {
+        position: fixed;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #111827;
+        border: 1px solid #00b4d8;
+        color: #fff;
+        padding: 10px 18px;
+        border-radius: 999px;
+        font-size: 0.88rem;
+        display: none;
+        z-index: 9999;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="top">
+        <div>
+          <h1>Central de Licenças • PsyNet</h1>
+          <small style="color: #9ca3af"
+            >Gerencie chaves, testes e bloqueios de todos os seus projetos
+            (PWA)</small
+          >
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+          <button id="btn-instalar" class="btn btn-amber" style="display: none">
+            Instalar App
+          </button>
+          <a href="/admin" class="btn btn-gray">Vitrine / Admin</a>
+          <a href="/admin/logout" class="btn btn-red">Sair</a>
+        </div>
+      </div>
+
+      <div class="stats" id="stats-grid">
+        <div class="stat">
+          <div class="lbl">Total</div>
+          <div class="num" id="st-total">0</div>
+        </div>
+        <div class="stat">
+          <div class="lbl">Ativas</div>
+          <div class="num" style="color: #4ade80" id="st-ativas">0</div>
+        </div>
+        <div class="stat">
+          <div class="lbl">Em Teste</div>
+          <div class="num" style="color: #38bdf8" id="st-teste">0</div>
+        </div>
+        <div class="stat">
+          <div class="lbl">Vencidas / Bloq.</div>
+          <div class="num" style="color: #f87171" id="st-alerta">0</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 id="form-titulo">Nova Licença de Projeto</h2>
+        <input type="hidden" id="edit-id" />
+        <div class="grid">
+          <div>
+            <label>Projeto *</label>
+            <input
+              id="f-projeto"
+              list="lista-projetos"
+              value="distribuidora_pdv"
+              placeholder="Ex: distribuidora_pdv"
+            />
+            <datalist id="lista-projetos">
+              {% for p in projetos %}
+              <option value="{{ p }}">{% endfor %}</option>
+            </datalist>
+          </div>
+          <div>
+            <label>Cliente / Empresa *</label>
+            <input id="f-cliente" placeholder="Ex: Distribuidora 6 Graus" />
+          </div>
+          <div>
+            <label>WhatsApp (com DDD)</label>
+            <input id="f-zap" placeholder="Ex: 27 99999-9999" />
+          </div>
+          <div>
+            <label>Plano</label>
+            <select id="f-plano">
+              <option value="BASIC">BASIC</option>
+              <option value="PRO" selected>PRO</option>
+              <option value="FISCAL">FISCAL</option>
+            </select>
+          </div>
+          <div>
+            <label>Status</label>
+            <select id="f-status">
+              <option value="teste" selected>TESTE</option>
+              <option value="ativa">ATIVA</option>
+              <option value="bloqueada">BLOQUEADA</option>
+            </select>
+          </div>
+          <div>
+            <label>Dias de Teste (se não informar data)</label>
+            <input id="f-dias" type="number" min="1" value="14" />
+          </div>
+          <div>
+            <label>Data de Vencimento (YYYY-MM-DD)</label>
+            <input id="f-exp" type="date" />
+          </div>
+          <div>
+            <label>Chave (vazio gera automático)</label>
+            <input id="f-chave" placeholder="Opcional" />
+          </div>
+        </div>
+        <label>Observações</label>
+        <input
+          id="f-obs"
+          placeholder="Ex: Demonstração sexta-feira, cobrança dia 10"
+        />
+
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px">
+          <button class="btn btn-green" onclick="salvarLicenca()">
+            Salvar Licença
+          </button>
+          <button class="btn btn-gray" onclick="limparForm()">
+            Limpar / Nova
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Chaves Cadastradas</h2>
+        <div class="grid" style="margin-top: 12px; margin-bottom: 14px">
+          <div>
+            <label>Filtrar Projeto</label>
+            <select id="filtro-projeto" onchange="carregarLicencas()">
+              <option value="TODOS">Todos os projetos</option>
+              {% for p in projetos %}
+              <option value="{{ p }}">{{ p }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label>Filtrar Status</label>
+            <select id="filtro-status" onchange="carregarLicencas()">
+              <option value="TODOS">Todos os status</option>
+              <option value="ativa">Ativas</option>
+              <option value="teste">Em Teste</option>
+              <option value="vencida">Vencidas</option>
+              <option value="bloqueada">Bloqueadas</option>
+            </select>
+          </div>
+          <div>
+            <label>Buscar Cliente / Chave</label>
+            <input
+              id="filtro-busca"
+              oninput="carregarLicencas()"
+              placeholder="Digite nome ou PSY-..."
+            />
+          </div>
+        </div>
+
+        <div id="lista-licencas">Carregando...</div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+      let deferredPrompt = null;
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        const btn = document.getElementById("btn-instalar");
+        if (btn) btn.style.display = "inline-flex";
+      });
+
+      document
+        .getElementById("btn-instalar")
+        ?.addEventListener("click", async () => {
+          if (!deferredPrompt) return;
+          deferredPrompt.prompt();
+          await deferredPrompt.userChoice;
+          deferredPrompt = null;
+          document.getElementById("btn-instalar").style.display = "none";
+        });
+
+      function mostrarToast(msg) {
+        const t = document.getElementById("toast");
+        t.textContent = msg;
+        t.style.display = "block";
+        clearTimeout(window._toastTimer);
+        window._toastTimer = setTimeout(() => {
+          t.style.display = "none";
+        }, 2600);
+      }
+
+      function limparForm() {
+        document.getElementById("edit-id").value = "";
+        document.getElementById("form-titulo").textContent =
+          "Nova Licença de Projeto";
+        document.getElementById("f-cliente").value = "";
+        document.getElementById("f-zap").value = "";
+        document.getElementById("f-plano").value = "PRO";
+        document.getElementById("f-status").value = "teste";
+        document.getElementById("f-dias").value = "14";
+        document.getElementById("f-exp").value = "";
+        document.getElementById("f-chave").value = "";
+        document.getElementById("f-obs").value = "";
+      }
+
+      function preencherEdicao(item) {
+        document.getElementById("edit-id").value = item.id;
+        document.getElementById("form-titulo").textContent =
+          `Editando Licença #${item.id}`;
+        document.getElementById("f-projeto").value = item.projeto;
+        document.getElementById("f-cliente").value = item.cliente_nome;
+        document.getElementById("f-zap").value = item.cliente_whatsapp || "";
+        document.getElementById("f-plano").value = item.plano;
+        document.getElementById("f-status").value = item.status;
+        document.getElementById("f-exp").value = item.data_expiracao || "";
+        document.getElementById("f-chave").value = item.chave_licenca;
+        document.getElementById("f-obs").value = item.observacoes || "";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      async function salvarLicenca() {
+        const editId = document.getElementById("edit-id").value;
+        const payload = {
+          projeto: document.getElementById("f-projeto").value,
+          cliente_nome: document.getElementById("f-cliente").value,
+          cliente_whatsapp: document.getElementById("f-zap").value,
+          plano: document.getElementById("f-plano").value,
+          status: document.getElementById("f-status").value,
+          dias_teste: document.getElementById("f-dias").value,
+          data_expiracao: document.getElementById("f-exp").value,
+          chave_licenca: document.getElementById("f-chave").value,
+          observacoes: document.getElementById("f-obs").value,
+        };
+
+        const url = editId
+          ? `/api/admin/licencas/${editId}`
+          : "/api/admin/licencas";
+        const method = editId ? "PUT" : "POST";
+
+        const resp = await fetch(url, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          alert(data.erro || "Erro ao salvar licença.");
+          return;
+        }
+        mostrarToast(
+          editId
+            ? "Licença atualizada!"
+            : `Chave criada: ${data.chave_licenca}`,
+        );
+        limparForm();
+        carregarLicencas();
+      }
+
+      async function renovarDias(id, dias) {
+        const resp = await fetch(`/api/admin/licencas/${id}/renovar`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dias }),
+        });
+        if (resp.ok) {
+          mostrarToast(`Renovada por +${dias} dias!`);
+          carregarLicencas();
+        }
+      }
+
+      async function alternarBloqueio(id) {
+        const resp = await fetch(`/api/admin/licencas/${id}/toggle-bloqueio`, {
+          method: "POST",
+        });
+        if (resp.ok) {
+          mostrarToast("Status de bloqueio alterado!");
+          carregarLicencas();
+        }
+      }
+
+      async function excluirLicenca(id, chave) {
+        if (!confirm(`Excluir permanentemente a chave ${chave}?`)) return;
+        const resp = await fetch(`/api/admin/licencas/${id}`, {
+          method: "DELETE",
+        });
+        if (resp.ok) {
+          mostrarToast("Licença excluída.");
+          carregarLicencas();
+        }
+      }
+
+      function copiarChave(chave) {
+        navigator.clipboard?.writeText(chave);
+        mostrarToast(`Chave ${chave} copiada!`);
+      }
+
+      function renderLista(itens) {
+        const box = document.getElementById("lista-licencas");
+        if (!itens.length) {
+          box.innerHTML = `<p style="color:#9ca3af;">Nenhuma licença encontrada com esses filtros.</p>`;
+          return;
+        }
+
+        box.innerHTML = itens
+          .map((item) => {
+            const st = item.status_efetivo;
+            const diasTxt =
+              item.dias_restantes !== null
+                ? item.dias_restantes >= 0
+                  ? `${item.dias_restantes} dia(s) restante(s)`
+                  : `Vencida há ${Math.abs(item.dias_restantes)} dia(s)`
+                : "";
+
+            const zapLink = item.cliente_whatsapp
+              ? `https://wa.me/${item.cliente_whatsapp}?text=${encodeURIComponent(`Olá ${item.cliente_nome}! Sua chave do projeto ${item.projeto} é: ${item.chave_licenca} (validade: ${item.data_expiracao}).`)}`
+              : "";
+
+            const jsonStr = encodeURIComponent(JSON.stringify(item));
+
+            return `
+        <div class="lic-card">
+            <div class="lic-head">
+                <div>
+                    <strong>${item.cliente_nome}</strong>
+                    <span style="color:#9ca3af;font-size:0.85rem;"> • ${item.projeto} • Plano ${item.plano}</span>
+                </div>
+                <span class="badge b-${st}">${st}</span>
+            </div>
+            <div class="chave-box">${item.chave_licenca}</div>
+            <div style="font-size:0.84rem;color:#9ca3af;margin-top:8px;">
+                Validade: <strong>${item.data_expiracao}</strong> ${diasTxt ? `(${diasTxt})` : ""}
+                ${item.observacoes ? ` • ${item.observacoes}` : ""}
+            </div>
+            <div class="actions">
+                <button class="btn btn-blue" onclick="copiarChave('${item.chave_licenca}')">Copiar Chave</button>
+                <button class="btn btn-green" onclick="renovarDias(${item.id}, 30)">+30 Dias</button>
+                <button class="btn btn-amber" onclick="alternarBloqueio(${item.id})">${item.status === "bloqueada" ? "Desbloquear" : "Bloquear"}</button>
+                <button class="btn btn-gray" onclick="preencherEdicao(JSON.parse(decodeURIComponent('${jsonStr}')))">Editar</button>
+                ${zapLink ? `<a class="btn btn-green" target="_blank" href="${zapLink}">WhatsApp</a>` : ""}
+                <button class="btn btn-red" onclick="excluirLicenca(${item.id}, '${item.chave_licenca}')">Excluir</button>
+            </div>
+        </div>`;
+          })
+          .join("");
+      }
+
+      async function carregarLicencas() {
+        const projeto = document.getElementById("filtro-projeto").value;
+        const status = document.getElementById("filtro-status").value;
+        const busca = document.getElementById("filtro-busca").value;
+
+        const params = new URLSearchParams({ projeto, status, busca });
+        const resp = await fetch(`/api/admin/licencas?${params.toString()}`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+
+        document.getElementById("st-total").textContent = data.resumo.total;
+        document.getElementById("st-ativas").textContent = data.resumo.ativas;
+        document.getElementById("st-teste").textContent = data.resumo.teste;
+        document.getElementById("st-alerta").textContent =
+          data.resumo.bloqueadas + data.resumo.vencidas;
+
+        renderLista(data.itens || []);
+      }
+
+      document.addEventListener("DOMContentLoaded", carregarLicencas);
+    </script>
+  </body>
+</html>

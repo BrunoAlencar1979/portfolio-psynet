@@ -1,0 +1,343 @@
+import os
+import re
+import secrets
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
+FUSO_BR = timezone(timedelta(hours=-3))
+BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+LICENCAS_DB_PATH = os.path.join(BASE_DIR, "psynet_licencas.db")
+
+
+def hoje_br():
+    return datetime.now(FUSO_BR).date()
+
+
+def agora_br_str():
+    return datetime.now(FUSO_BR).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def get_lic_db():
+    conn = sqlite3.connect(LICENCAS_DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_licencas_db():
+    with get_lic_db() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS licencas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                projeto TEXT NOT NULL,
+                cliente_nome TEXT NOT NULL,
+                cliente_whatsapp TEXT DEFAULT '',
+                chave_licenca TEXT NOT NULL UNIQUE,
+                plano TEXT NOT NULL DEFAULT 'PRO',
+                status TEXT NOT NULL DEFAULT 'teste',
+                data_expiracao TEXT NOT NULL,
+                observacoes TEXT DEFAULT '',
+                criado_em TEXT NOT NULL,
+                atualizado_em TEXT NOT NULL
+            )
+            """
+        )
+
+        total = conn.execute("SELECT COUNT(*) FROM licencas").fetchone()[0]
+        if total == 0:
+            exp_teste = (hoje_br() + timedelta(days=14)).strftime("%Y-%m-%d")
+            agora = agora_br_str()
+            conn.execute(
+                """
+                INSERT INTO licencas (
+                    projeto, cliente_nome, cliente_whatsapp, chave_licenca,
+                    plano, status, data_expiracao, observacoes, criado_em, atualizado_em
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "distribuidora_pdv",
+                    "Exemplo - Distribuidora Demo",
+                    "5527999999999",
+                    "PSY-DIST-DEMO14",
+                    "PRO",
+                    "teste",
+                    exp_teste,
+                    "Chave inicial de demonstração (14 dias)",
+                    agora,
+                    agora,
+                ),
+            )
+
+
+def gerar_chave_licenca(projeto: str) -> str:
+    prefixo = re.sub(r"[^A-Z0-9]", "", (projeto or "SYS").upper())[:4] or "SYS"
+    bloco1 = secrets.token_hex(2).upper()
+    bloco2 = secrets.token_hex(2).upper()
+    return f"PSY-{prefixo}-{bloco1}-{bloco2}"
+
+
+def normalizar_fone(fone: str) -> str:
+    digitos = re.sub(r"\D", "", fone or "")
+    if len(digitos) in (10, 11):
+        return "55" + digitos
+    return digitos
+
+
+def avaliar_linha_licenca(row_dict: dict) -> dict:
+    status_raw = (row_dict.get("status") or "bloqueada").strip().lower()
+    exp_str = (row_dict.get("data_expiracao") or "").strip()[:10]
+    hoje = hoje_br()
+
+    dias_restantes = None
+    expirada = True
+
+    if exp_str:
+        try:
+            data_exp = datetime.strptime(exp_str, "%Y-%m-%d").date()
+            dias_restantes = (data_exp - hoje).days
+            expirada = dias_restantes < 0
+        except ValueError:
+            expirada = True
+
+    if status_raw == "bloqueada":
+        status_efetivo = "bloqueada"
+        valida = False
+    elif expirada:
+        status_efetivo = "vencida"
+        valida = False
+    else:
+        status_efetivo = status_raw if status_raw in ("ativa", "teste") else "ativa"
+        valida = True
+
+    item = dict(row_dict)
+    item["status_efetivo"] = status_efetivo
+    item["dias_restantes"] = dias_restantes
+    item["valida"] = valida
+    return item
+
+
+def listar_licencas(projeto: str = "", status: str = "", busca: str = ""):
+    query = "SELECT * FROM licencas WHERE 1=1"
+    params = []
+
+    if projeto and projeto != "TODOS":
+        query += " AND LOWER(projeto) = LOWER(?)"
+        params.append(projeto.strip())
+
+    if busca and busca.strip():
+        termo = f"%{busca.strip()}%"
+        query += " AND (cliente_nome LIKE ? OR chave_licenca LIKE ? OR projeto LIKE ? OR cliente_whatsapp LIKE ?)"
+        params.extend([termo, termo, termo, termo])
+
+    query += " ORDER BY id DESC"
+
+    with get_lic_db() as conn:
+        rows = conn.execute(query, params).fetchall()
+
+    itens = [avaliar_linha_licenca(dict(r)) for r in rows]
+    if status and status != "TODOS":
+        itens = [i for i in itens if i["status_efetivo"] == status.lower()]
+
+    projetos_distintos = sorted(
+        list({i["projeto"] for i in itens} | {"distribuidora_pdv", "psynet_erp", "agenda_creche", "whatsapp_bot"})
+    )
+
+    resumo = {
+        "total": len(itens),
+        "ativas": sum(1 for i in itens if i["status_efetivo"] == "ativa"),
+        "teste": sum(1 for i in itens if i["status_efetivo"] == "teste"),
+        "bloqueadas": sum(1 for i in itens if i["status_efetivo"] == "bloqueada"),
+        "vencidas": sum(1 for i in itens if i["status_efetivo"] == "vencida"),
+    }
+
+    return itens, projetos_distintos, resumo
+
+
+def criar_licenca(dados: dict) -> dict:
+    projeto = (dados.get("projeto") or "geral").strip().lower().replace(" ", "_")
+    cliente_nome = (dados.get("cliente_nome") or "").strip()
+    cliente_whatsapp = normalizar_fone(dados.get("cliente_whatsapp") or "")
+    plano = (dados.get("plano") or "PRO").strip().upper()
+    status = (dados.get("status") or "teste").strip().lower()
+    observacoes = (dados.get("observacoes") or "").strip()
+
+    if not cliente_nome:
+        raise ValueError("Informe o nome do cliente ou empresa.")
+
+    dias_teste = int(dados.get("dias_teste") or 14)
+    exp_str = (dados.get("data_expiracao") or "").strip()[:10]
+    if not exp_str:
+        exp_str = (hoje_br() + timedelta(days=max(1, dias_teste))).strftime("%Y-%m-%d")
+
+    chave = (dados.get("chave_licenca") or "").strip().upper()
+    if not chave:
+        chave = gerar_chave_licenca(projeto)
+
+    agora = agora_br_str()
+
+    with get_lic_db() as conn:
+        cursor = conn.execute(
+            """
+            INSERT INTO licencas (
+                projeto, cliente_nome, cliente_whatsapp, chave_licenca,
+                plano, status, data_expiracao, observacoes, criado_em, atualizado_em
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                projeto,
+                cliente_nome,
+                cliente_whatsapp,
+                chave,
+                plano,
+                status,
+                exp_str,
+                observacoes,
+                agora,
+                agora,
+            ),
+        )
+        novo_id = cursor.lastrowid
+        row = conn.execute("SELECT * FROM licencas WHERE id = ?", (novo_id,)).fetchone()
+
+    return avaliar_linha_licenca(dict(row))
+
+
+def atualizar_licenca(licenca_id: int, dados: dict) -> dict | None:
+    with get_lic_db() as conn:
+        atual = conn.execute("SELECT * FROM licencas WHERE id = ?", (licenca_id,)).fetchone()
+        if not atual:
+            return None
+
+        projeto = (dados.get("projeto") or atual["projeto"]).strip().lower().replace(" ", "_")
+        cliente_nome = (dados.get("cliente_nome") or atual["cliente_nome"]).strip()
+        cliente_whatsapp = normalizar_fone(
+            dados.get("cliente_whatsapp") if "cliente_whatsapp" in dados else atual["cliente_whatsapp"]
+        )
+        plano = (dados.get("plano") or atual["plano"]).strip().upper()
+        status = (dados.get("status") or atual["status"]).strip().lower()
+        data_expiracao = (dados.get("data_expiracao") or atual["data_expiracao"]).strip()[:10]
+        observacoes = dados.get("observacoes") if "observacoes" in dados else atual["observacoes"]
+        agora = agora_br_str()
+
+        conn.execute(
+            """
+            UPDATE licencas
+            SET projeto = ?, cliente_nome = ?, cliente_whatsapp = ?, plano = ?,
+                status = ?, data_expiracao = ?, observacoes = ?, atualizado_em = ?
+            WHERE id = ?
+            """,
+            (
+                projeto,
+                cliente_nome,
+                cliente_whatsapp,
+                plano,
+                status,
+                data_expiracao,
+                (observacoes or "").strip(),
+                agora,
+                licenca_id,
+            ),
+        )
+        row = conn.execute("SELECT * FROM licencas WHERE id = ?", (licenca_id,)).fetchone()
+
+    return avaliar_linha_licenca(dict(row))
+
+
+def renovar_dias_licenca(licenca_id: int, dias: int = 30) -> dict | None:
+    with get_lic_db() as conn:
+        atual = conn.execute("SELECT * FROM licencas WHERE id = ?", (licenca_id,)).fetchone()
+        if not atual:
+            return None
+
+        base_data = hoje_br()
+        try:
+            exp_atual = datetime.strptime((atual["data_expiracao"] or "")[:10], "%Y-%m-%d").date()
+            if exp_atual >= base_data:
+                base_data = exp_atual
+        except ValueError:
+            pass
+
+        nova_exp = (base_data + timedelta(days=int(dias))).strftime("%Y-%m-%d")
+        agora = agora_br_str()
+
+        conn.execute(
+            """
+            UPDATE licencas
+            SET data_expiracao = ?, status = 'ativa', atualizado_em = ?
+            WHERE id = ?
+            """,
+            (nova_exp, agora, licenca_id),
+        )
+        row = conn.execute("SELECT * FROM licencas WHERE id = ?", (licenca_id,)).fetchone()
+
+    return avaliar_linha_licenca(dict(row))
+
+
+def alternar_bloqueio_licenca(licenca_id: int) -> dict | None:
+    with get_lic_db() as conn:
+        atual = conn.execute("SELECT * FROM licencas WHERE id = ?", (licenca_id,)).fetchone()
+        if not atual:
+            return None
+
+        novo_status = "ativa" if (atual["status"] or "").lower() == "bloqueada" else "bloqueada"
+        agora = agora_br_str()
+
+        conn.execute(
+            "UPDATE licencas SET status = ?, atualizado_em = ? WHERE id = ?",
+            (novo_status, agora, licenca_id),
+        )
+        row = conn.execute("SELECT * FROM licencas WHERE id = ?", (licenca_id,)).fetchone()
+
+    return avaliar_linha_licenca(dict(row))
+
+
+def excluir_licenca(licenca_id: int) -> bool:
+    with get_lic_db() as conn:
+        cur = conn.execute("DELETE FROM licencas WHERE id = ?", (licenca_id,))
+        return cur.rowcount > 0
+
+
+def validar_chave_api(chave: str, projeto: str = "") -> dict:
+    chave_limpa = (chave or "").strip().upper()
+    projeto_limpo = (projeto or "").strip().lower()
+
+    if not chave_limpa:
+        return {
+            "valida": False,
+            "status": "invalida",
+            "motivo": "Chave de licença não informada.",
+        }
+
+    with get_lic_db() as conn:
+        row = conn.execute(
+            "SELECT * FROM licencas WHERE UPPER(chave_licenca) = ?",
+            (chave_limpa,),
+        ).fetchone()
+
+    if not row:
+        return {
+            "valida": False,
+            "status": "nao_encontrada",
+            "motivo": "Chave não encontrada na central PsyNet.",
+        }
+
+    info = avaliar_linha_licenca(dict(row))
+
+    if projeto_limpo and info["projeto"].lower() != projeto_limpo:
+        return {
+            "valida": False,
+            "status": "projeto_incompativel",
+            "projeto_cadastrado": info["projeto"],
+            "motivo": f"Esta chave pertence ao projeto '{info['projeto']}'.",
+        }
+
+    return {
+        "valida": info["valida"],
+        "status": info["status_efetivo"],
+        "plano": info["plano"],
+        "projeto": info["projeto"],
+        "cliente_nome": info["cliente_nome"],
+        "data_expiracao": info["data_expiracao"],
+        "dias_restantes": info["dias_restantes"],
+        "motivo": "Licença ativa." if info["valida"] else f"Licença {info['status_efetivo']}.",
+    }
