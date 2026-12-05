@@ -4,9 +4,24 @@ import secrets
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
+try:
+    import psycopg2
+    import psycopg2.extras
+except ImportError:
+    psycopg2 = None
+
 FUSO_BR = timezone(timedelta(hours=-3))
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 LICENCAS_DB_PATH = os.path.join(BASE_DIR, "psynet_licencas.db")
+LICENCAS_DATABASE_URL = (
+    os.environ.get("LICENCAS_DATABASE_URL")
+    or os.environ.get("DATABASE_URL")
+    or ""
+).strip()
+
+
+def usa_postgres() -> bool:
+    return bool(LICENCAS_DATABASE_URL)
 
 
 def hoje_br():
@@ -17,18 +32,72 @@ def agora_br_str():
     return datetime.now(FUSO_BR).strftime("%Y-%m-%d %H:%M:%S")
 
 
+class _PgCursorWrapper:
+    def __init__(self, cur):
+        self._cur = cur
+        self.lastrowid = None
+
+    def execute(self, sql: str, params=()):
+        s = sql.replace("?", "%s")
+        if s.lstrip().upper().startswith("INSERT INTO") and "RETURNING" not in s.upper():
+            self._cur.execute(s.rstrip(";") + " RETURNING id", params or ())
+            row = self._cur.fetchone()
+            self.lastrowid = row["id"] if row else None
+            return self
+        self._cur.execute(s, params or ())
+        return self
+
+    def fetchone(self):
+        return self._cur.fetchone()
+
+    def fetchall(self):
+        return self._cur.fetchall()
+
+    @property
+    def rowcount(self):
+        return self._cur.rowcount
+
+
+class _PgConnWrapper:
+    def __init__(self, conn):
+        self._conn = conn
+
+    def cursor(self):
+        return _PgCursorWrapper(self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor))
+
+    def execute(self, sql: str, params=()):
+        return self.cursor().execute(sql, params)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if exc_type:
+            self._conn.rollback()
+        else:
+            self._conn.commit()
+        self._conn.close()
+
+
 def get_lic_db():
+    if usa_postgres():
+        if not psycopg2:
+            raise RuntimeError("Instale psycopg2-binary para usar PostgreSQL.")
+        conn = psycopg2.connect(LICENCAS_DATABASE_URL, sslmode="require")
+        return _PgConnWrapper(conn)
+
     conn = sqlite3.connect(LICENCAS_DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_licencas_db():
+    pk_col = "SERIAL PRIMARY KEY" if usa_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
     with get_lic_db() as conn:
         conn.execute(
-            """
+            f"""
             CREATE TABLE IF NOT EXISTS licencas (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 projeto TEXT NOT NULL,
                 cliente_nome TEXT NOT NULL,
                 cliente_whatsapp TEXT DEFAULT '',
@@ -44,9 +113,9 @@ def init_licencas_db():
         )
 
         conn.execute(
-            """
+            f"""
             CREATE TABLE IF NOT EXISTS pagamentos_pendentes (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 chave_licenca TEXT NOT NULL,
                 projeto TEXT NOT NULL DEFAULT 'distribuidora_pdv',
                 cliente_nome TEXT NOT NULL DEFAULT '',
@@ -60,8 +129,9 @@ def init_licencas_db():
             """
         )
 
-        total = conn.execute("SELECT COUNT(*) FROM licencas").fetchone()[0]
-        if total == 0:
+        total = conn.execute("SELECT COUNT(*) AS cnt FROM licencas").fetchone()
+        qtd = total["cnt"] if usa_postgres() else total[0]
+        if qtd == 0:
             exp_teste = (hoje_br() + timedelta(days=7)).strftime("%Y-%m-%d")
             agora = agora_br_str()
             conn.execute(
@@ -134,6 +204,7 @@ def avaliar_linha_licenca(row_dict: dict) -> dict:
 
 
 def listar_licencas(projeto: str = "", status: str = "", busca: str = ""):
+    init_licencas_db()
     query = "SELECT * FROM licencas WHERE 1=1"
     params = []
 
@@ -194,7 +265,8 @@ def criar_licenca(dados: dict) -> dict:
     agora = agora_br_str()
 
     with get_lic_db() as conn:
-        cursor = conn.execute(
+        cursor = conn.cursor()
+        cursor.execute(
             """
             INSERT INTO licencas (
                 projeto, cliente_nome, cliente_whatsapp, chave_licenca,
@@ -239,6 +311,7 @@ def criar_licenca_teste_7dias(projeto: str, cliente_nome: str, cliente_whatsapp:
 
 
 def atualizar_licenca(licenca_id: int, dados: dict) -> dict | None:
+    init_licencas_db()
     with get_lic_db() as conn:
         atual = conn.execute("SELECT * FROM licencas WHERE id = ?", (licenca_id,)).fetchone()
         if not atual:
@@ -280,6 +353,7 @@ def atualizar_licenca(licenca_id: int, dados: dict) -> dict | None:
 
 
 def renovar_dias_licenca(licenca_id: int, dias: int = 30) -> dict | None:
+    init_licencas_db()
     with get_lic_db() as conn:
         atual = conn.execute("SELECT * FROM licencas WHERE id = ?", (licenca_id,)).fetchone()
         if not atual:
@@ -310,6 +384,7 @@ def renovar_dias_licenca(licenca_id: int, dias: int = 30) -> dict | None:
 
 
 def alternar_bloqueio_licenca(licenca_id: int) -> dict | None:
+    init_licencas_db()
     with get_lic_db() as conn:
         atual = conn.execute("SELECT * FROM licencas WHERE id = ?", (licenca_id,)).fetchone()
         if not atual:
@@ -328,6 +403,7 @@ def alternar_bloqueio_licenca(licenca_id: int) -> dict | None:
 
 
 def excluir_licenca(licenca_id: int) -> bool:
+    init_licencas_db()
     with get_lic_db() as conn:
         cur = conn.execute("DELETE FROM licencas WHERE id = ?", (licenca_id,))
         return cur.rowcount > 0
@@ -354,7 +430,8 @@ def registrar_aviso_pagamento_pix(dados: dict) -> dict:
         if existente:
             return dict(existente)
 
-        cursor = conn.execute(
+        cursor = conn.cursor()
+        cursor.execute(
             """
             INSERT INTO pagamentos_pendentes (
                 chave_licenca, projeto, cliente_nome, cliente_whatsapp,
@@ -423,6 +500,7 @@ def rejeitar_pagamento_pix(pagamento_id: int) -> bool:
 
 
 def validar_chave_api(chave: str, projeto: str = "") -> dict:
+    init_licencas_db()
     chave_limpa = (chave or "").strip().upper()
     projeto_limpo = (projeto or "").strip().lower()
 
