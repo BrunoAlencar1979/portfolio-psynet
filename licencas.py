@@ -2,13 +2,24 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 from datetime import datetime, timedelta, timezone
+
+try:
+    from flask import g, has_app_context
+except ImportError:
+    g = None
+
+    def has_app_context():
+        return False
 
 try:
     import psycopg2
     import psycopg2.extras
+    from psycopg2.pool import ThreadedConnectionPool
 except ImportError:
     psycopg2 = None
+    ThreadedConnectionPool = None
 
 FUSO_BR = timezone(timedelta(hours=-3))
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -18,6 +29,10 @@ LICENCAS_DATABASE_URL = (
     or os.environ.get("DATABASE_URL")
     or ""
 ).strip()
+
+_LIC_POOL = None
+_LIC_POOL_LOCK = threading.Lock()
+_LIC_INIT_DONE = False
 
 
 def usa_postgres() -> bool:
@@ -30,6 +45,17 @@ def hoje_br():
 
 def agora_br_str():
     return datetime.now(FUSO_BR).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _get_lic_pool():
+    global _LIC_POOL
+    if not psycopg2 or not ThreadedConnectionPool:
+        raise RuntimeError("Instale psycopg2-binary para usar PostgreSQL.")
+    if _LIC_POOL is None:
+        with _LIC_POOL_LOCK:
+            if _LIC_POOL is None:
+                _LIC_POOL = ThreadedConnectionPool(1, 8, LICENCAS_DATABASE_URL, sslmode="require")
+    return _LIC_POOL
 
 
 class _PgCursorWrapper:
@@ -59,8 +85,11 @@ class _PgCursorWrapper:
 
 
 class _PgConnWrapper:
-    def __init__(self, conn):
+    def __init__(self, conn, pool=None, managed_by_g=False):
         self._conn = conn
+        self._pool = pool
+        self._managed_by_g = managed_by_g
+        self._closed = False
 
     def cursor(self):
         return _PgCursorWrapper(self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor))
@@ -68,92 +97,162 @@ class _PgConnWrapper:
     def execute(self, sql: str, params=()):
         return self.cursor().execute(sql, params)
 
+    def commit(self):
+        if not self._closed:
+            self._conn.commit()
+
+    def rollback(self):
+        if not self._closed:
+            self._conn.rollback()
+
+    def release(self):
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            if not self._conn.closed:
+                self._conn.rollback()
+        except Exception:
+            pass
+        if self._pool is not None:
+            try:
+                self._pool.putconn(self._conn)
+                return
+            except Exception:
+                pass
+        try:
+            self._conn.close()
+        except Exception:
+            pass
+
+    def close(self):
+        if self._managed_by_g:
+            return
+        self.release()
+
     def __enter__(self):
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         if exc_type:
-            self._conn.rollback()
+            self.rollback()
         else:
-            self._conn.commit()
-        self._conn.close()
+            self.commit()
+        if not self._managed_by_g:
+            self.release()
+
+
+def fechar_lic_db_requisicao(exception=None):
+    if has_app_context() and hasattr(g, "_lic_db_conn"):
+        conn = g.pop("_lic_db_conn")
+        if exception:
+            conn.rollback()
+        else:
+            conn.commit()
+        conn.release()
 
 
 def get_lic_db():
     if usa_postgres():
-        if not psycopg2:
-            raise RuntimeError("Instale psycopg2-binary para usar PostgreSQL.")
-        conn = psycopg2.connect(LICENCAS_DATABASE_URL, sslmode="require")
-        return _PgConnWrapper(conn)
+        if has_app_context():
+            existente = getattr(g, "_lic_db_conn", None)
+            if existente is not None and not existente._closed and not existente._conn.closed:
+                return existente
+            pool = _get_lic_pool()
+            raw_conn = pool.getconn()
+            wrapped = _PgConnWrapper(raw_conn, pool=pool, managed_by_g=True)
+            g._lic_db_conn = wrapped
+            return wrapped
+
+        pool = _get_lic_pool()
+        raw_conn = pool.getconn()
+        return _PgConnWrapper(raw_conn, pool=pool, managed_by_g=False)
 
     conn = sqlite3.connect(LICENCAS_DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
 
-def init_licencas_db():
-    pk_col = "SERIAL PRIMARY KEY" if usa_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
-    with get_lic_db() as conn:
-        conn.execute(
-            f"""
-            CREATE TABLE IF NOT EXISTS licencas (
-                id {pk_col},
-                projeto TEXT NOT NULL,
-                cliente_nome TEXT NOT NULL,
-                cliente_whatsapp TEXT DEFAULT '',
-                chave_licenca TEXT NOT NULL UNIQUE,
-                plano TEXT NOT NULL DEFAULT 'PRO',
-                status TEXT NOT NULL DEFAULT 'teste',
-                data_expiracao TEXT NOT NULL,
-                observacoes TEXT DEFAULT '',
-                criado_em TEXT NOT NULL,
-                atualizado_em TEXT NOT NULL
-            )
-            """
-        )
+def init_licencas_db(force: bool = False):
+    global _LIC_INIT_DONE
+    if _LIC_INIT_DONE and not force:
+        return
 
-        conn.execute(
-            f"""
-            CREATE TABLE IF NOT EXISTS pagamentos_pendentes (
-                id {pk_col},
-                chave_licenca TEXT NOT NULL,
-                projeto TEXT NOT NULL DEFAULT 'distribuidora_pdv',
-                cliente_nome TEXT NOT NULL DEFAULT '',
-                cliente_whatsapp TEXT NOT NULL DEFAULT '',
-                valor REAL NOT NULL DEFAULT 89.90,
-                txid TEXT NOT NULL DEFAULT '',
-                status TEXT NOT NULL DEFAULT 'pendente',
-                criado_em TEXT NOT NULL,
-                resolvido_em TEXT
-            )
-            """
-        )
+    with _LIC_POOL_LOCK:
+        if _LIC_INIT_DONE and not force:
+            return
 
-        total = conn.execute("SELECT COUNT(*) AS cnt FROM licencas").fetchone()
-        qtd = total["cnt"] if usa_postgres() else total[0]
-        if qtd == 0:
-            exp_teste = (hoje_br() + timedelta(days=7)).strftime("%Y-%m-%d")
-            agora = agora_br_str()
-            conn.execute(
-                """
-                INSERT INTO licencas (
-                    projeto, cliente_nome, cliente_whatsapp, chave_licenca,
-                    plano, status, data_expiracao, observacoes, criado_em, atualizado_em
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    "distribuidora_pdv",
-                    "Exemplo - Distribuidora Demo",
-                    "5527999999999",
-                    "PSY-DIST-DEMO07",
-                    "PRO",
-                    "teste",
-                    exp_teste,
-                    "Chave inicial de demonstração (7 dias)",
-                    agora,
-                    agora,
-                ),
-            )
+        pk_col = "SERIAL PRIMARY KEY" if usa_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        conn = get_lic_db()
+        try:
+            with conn:
+                conn.execute(
+                    f"""
+                    CREATE TABLE IF NOT EXISTS licencas (
+                        id {pk_col},
+                        projeto TEXT NOT NULL,
+                        cliente_nome TEXT NOT NULL,
+                        cliente_whatsapp TEXT DEFAULT '',
+                        chave_licenca TEXT NOT NULL UNIQUE,
+                        plano TEXT NOT NULL DEFAULT 'PRO',
+                        status TEXT NOT NULL DEFAULT 'teste',
+                        data_expiracao TEXT NOT NULL,
+                        observacoes TEXT DEFAULT '',
+                        criado_em TEXT NOT NULL,
+                        atualizado_em TEXT NOT NULL
+                    )
+                    """
+                )
+
+                conn.execute(
+                    f"""
+                    CREATE TABLE IF NOT EXISTS pagamentos_pendentes (
+                        id {pk_col},
+                        chave_licenca TEXT NOT NULL,
+                        projeto TEXT NOT NULL DEFAULT 'distribuidora_pdv',
+                        cliente_nome TEXT NOT NULL DEFAULT '',
+                        cliente_whatsapp TEXT NOT NULL DEFAULT '',
+                        valor REAL NOT NULL DEFAULT 89.90,
+                        txid TEXT NOT NULL DEFAULT '',
+                        status TEXT NOT NULL DEFAULT 'pendente',
+                        criado_em TEXT NOT NULL,
+                        resolvido_em TEXT
+                    )
+                    """
+                )
+
+                total = conn.execute("SELECT COUNT(*) AS cnt FROM licencas").fetchone()
+                qtd = total["cnt"] if usa_postgres() else total[0]
+                if qtd == 0:
+                    exp_teste = (hoje_br() + timedelta(days=7)).strftime("%Y-%m-%d")
+                    agora = agora_br_str()
+                    conn.execute(
+                        """
+                        INSERT INTO licencas (
+                            projeto, cliente_nome, cliente_whatsapp, chave_licenca,
+                            plano, status, data_expiracao, observacoes, criado_em, atualizado_em
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            "distribuidora_pdv",
+                            "Exemplo - Distribuidora Demo",
+                            "5527999999999",
+                            "PSY-DIST-DEMO07",
+                            "PRO",
+                            "teste",
+                            exp_teste,
+                            "Chave inicial de demonstração (7 dias)",
+                            agora,
+                            agora,
+                        ),
+                    )
+        finally:
+            if isinstance(conn, _PgConnWrapper) and not conn._managed_by_g:
+                conn.release()
+            elif not usa_postgres():
+                conn.close()
+
+        _LIC_INIT_DONE = True
 
 
 def gerar_chave_licenca(projeto: str) -> str:

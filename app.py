@@ -39,10 +39,12 @@ from licencas import (
     rejeitar_pagamento_pix,
     hoje_br,
     gerar_chave_licenca,
+    fechar_lic_db_requisicao,
 )
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "psynet-chave-secreta-2026")
+app.teardown_appcontext(fechar_lic_db_requisicao)
 
 ADMIN_SENHA = os.environ.get("ADMIN_SENHA", "psynet2026")
 WHATSAPP_NUMERO = "5527992584747"
@@ -60,6 +62,11 @@ os.makedirs(UPLOAD_VIDEOS, exist_ok=True)
 
 EXTENSOES_FOTO = {"png", "jpg", "jpeg", "webp", "gif"}
 EXTENSOES_VIDEO = {"mp4", "webm", "ogg"}
+
+
+@app.route("/ping")
+def ping():
+    return "ok", 200
 
 
 def get_db():
