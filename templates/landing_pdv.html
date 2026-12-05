@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PsyNet Distribuidora PDV — Teste 7 Dias ou Assine</title>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <style>
+      * {
+        box-sizing: border-box;
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+      }
+      body {
+        margin: 0;
+        background: #0a0a0c;
+        color: #f3f4f6;
+        padding: 24px 16px 60px;
+      }
+      .wrap {
+        max-width: 920px;
+        margin: 0 auto;
+      }
+      .hero {
+        text-align: center;
+        margin-bottom: 28px;
+      }
+      .hero h1 {
+        color: #00b4d8;
+        margin-bottom: 8px;
+      }
+      .hero p {
+        color: #9ca3af;
+        max-width: 640px;
+        margin: 0 auto;
+        line-height: 1.5;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+        gap: 20px;
+      }
+      .card {
+        background: #14161d;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 16px;
+        padding: 22px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        margin-bottom: 10px;
+      }
+      .b-trial {
+        background: rgba(34, 197, 94, 0.18);
+        color: #4ade80;
+      }
+      .b-pro {
+        background: rgba(0, 180, 216, 0.18);
+        color: #38bdf8;
+      }
+      ul {
+        padding-left: 18px;
+        color: #d1d5db;
+        line-height: 1.7;
+        font-size: 14px;
+      }
+      label {
+        display: block;
+        font-size: 13px;
+        color: #9ca3af;
+        margin: 12px 0 4px;
+      }
+      input {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 9px;
+        border: 1px solid #374151;
+        background: #0a0a0c;
+        color: #fff;
+      }
+      .btn {
+        display: block;
+        width: 100%;
+        text-align: center;
+        padding: 13px;
+        border: none;
+        border-radius: 10px;
+        font-weight: 700;
+        font-size: 15px;
+        cursor: pointer;
+        text-decoration: none;
+        margin-top: 16px;
+      }
+      .btn-green {
+        background: #22c55e;
+        color: #052e16;
+      }
+      .btn-blue {
+        background: #00b4d8;
+        color: #041014;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="hero">
+        <h1>PsyNet Distribuidora PDV</h1>
+        <p>
+          Frente de caixa rápido com leitor de código de barras, autoatendimento
+          via QR Code para clientes, Pix automático, controle de turnos e
+          fidelidade por WhatsApp.
+          <strong>Cada loja possui ambiente 100% isolado.</strong>
+        </p>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <span class="badge b-trial">SEM COMPROMISSO</span>
+          <h2 style="margin: 0 0 8px">Testar 7 Dias Grátis</h2>
+          <p style="color: #9ca3af; font-size: 14px">
+            Crie o ambiente da sua distribuidora agora mesmo e use todos os
+            recursos por 7 dias sem pagar nada.
+          </p>
+          <ul>
+            <li>Banco de dados exclusivo da sua loja</li>
+            <li>Instalável no celular e no computador (App PWA)</li>
+            <li>Autoatendimento QR Code + PDV Balcão</li>
+            <li>Ao fim dos 7 dias, renove por R$ 89,90/mês</li>
+          </ul>
+          <a href="{{ pdv_url }}" class="btn btn-green"
+            >Começar Teste de 7 Dias Agora</a
+          >
+        </div>
+
+        <div class="card" style="border-color: rgba(0, 180, 216, 0.45)">
+          <span class="badge b-pro">PLANO MENSAL • 1 LOJA</span>
+          <h2 style="margin: 0 0 4px">Assinar 30 Dias — R$ 89,90</h2>
+          <p style="color: #9ca3af; font-size: 13px; margin-top: 0">
+            Gere sua chave de série e o QR Code Pix agora. Assim que o pagamento
+            for conferido, sua licença de 30 dias é liberada.
+          </p>
+
+          <label>Nome da Distribuidora *</label>
+          <input id="ass-nome" placeholder="Ex: Distribuidora Vila Velha" />
+          <label>WhatsApp (com DDD) *</label>
+          <input id="ass-zap" placeholder="Ex: 27 99999-9999" />
+          <button
+            type="button"
+            class="btn btn-blue"
+            onclick="gerarAssinaturaPix()"
+          >
+            Gerar Chave e QR Code Pix
+          </button>
+
+          <div
+            id="box-pix-site"
+            style="
+              display: none;
+              margin-top: 16px;
+              background: #0a0a0c;
+              padding: 14px;
+              border-radius: 12px;
+              border: 1px solid #00b4d8;
+              text-align: center;
+            "
+          >
+            <div style="font-size: 12px; color: #9ca3af">
+              Sua Chave de Licença (anote ou copie):
+            </div>
+            <div
+              id="site-chave"
+              style="
+                font-family: monospace;
+                font-size: 16px;
+                font-weight: bold;
+                color: #67e8f9;
+                margin: 6px 0;
+              "
+            ></div>
+            <div
+              id="site-qr"
+              style="
+                background: #fff;
+                padding: 10px;
+                border-radius: 8px;
+                width: fit-content;
+                margin: 10px auto;
+              "
+            ></div>
+            <div
+              id="site-copia"
+              style="
+                font-size: 11px;
+                color: #9ca3af;
+                word-break: break-all;
+                margin-bottom: 10px;
+              "
+            ></div>
+            <a
+              id="site-link-abrir"
+              href="{{ pdv_url }}"
+              target="_blank"
+              class="btn btn-green"
+              style="margin-top: 8px"
+            >
+              Abrir Sistema com Minha Chave
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const CHAVE_PIX_BB = {{ chave_pix|tojson }};
+
+      function crc16(str) {
+        let crc = 0xFFFF;
+        for (let i = 0; i < str.length; i++) {
+          crc ^= str.charCodeAt(i) << 8;
+          for (let j = 0; j < 8; j++) {
+            crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
+            crc &= 0xFFFF;
+          }
+        }
+        return crc.toString(16).toUpperCase().padStart(4, "0");
+      }
+
+      function emv(id, val) {
+        return id + String(val.length).padStart(2, "0") + val;
+      }
+
+      function montarPixEmv(chave, valor, txid) {
+        const gui = emv("00", "br.gov.bcb.pix") + emv("01", chave);
+        const raw =
+          emv("00", "01") +
+          emv("26", gui) +
+          emv("52", "0000") +
+          emv("53", "986") +
+          emv("54", Number(valor).toFixed(2)) +
+          emv("58", "BR") +
+          emv("59", "BRUNO DE ALENCAR") +
+          emv("60", "VILA VELHA") +
+          emv("62", emv("05", txid)) +
+          "6304";
+        return raw + crc16(raw);
+      }
+
+      async function gerarAssinaturaPix() {
+        const nome = document.getElementById("ass-nome").value.trim();
+        const zap = document.getElementById("ass-zap").value.trim();
+        if (!nome) {
+          alert("Informe o nome da distribuidora.");
+          return;
+        }
+        const resp = await fetch("/api/licenca/assinar-pix", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cliente_nome: nome, cliente_whatsapp: zap })
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          alert(data.erro || "Erro ao gerar assinatura.");
+          return;
+        }
+
+        const payloadPix = montarPixEmv(CHAVE_PIX_BB, data.valor, data.txid);
+        document.getElementById("site-chave").textContent = data.chave_licenca;
+        document.getElementById("site-copia").textContent = payloadPix;
+        document.getElementById("site-link-abrir").href = `{{ pdv_url }}/loja/${encodeURIComponent(data.chave_licenca)}/pdv`;
+
+        const qrBox = document.getElementById("site-qr");
+        qrBox.innerHTML = "";
+        new QRCode(qrBox, { text: payloadPix, width: 170, height: 170 });
+        document.getElementById("box-pix-site").style.display = "block";
+      }
+    </script>
+  </body>
+</html>

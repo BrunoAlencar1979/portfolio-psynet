@@ -3,7 +3,7 @@ import re
 import json
 import sqlite3
 import smtplib
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import wraps
 from urllib.parse import quote
 from email.mime.text import MIMEText
@@ -37,6 +37,8 @@ from licencas import (
     listar_pagamentos_pendentes,
     aprovar_pagamento_pix,
     rejeitar_pagamento_pix,
+    hoje_br,
+    gerar_chave_licenca,
 )
 
 app = Flask(__name__)
@@ -44,6 +46,9 @@ app.secret_key = os.environ.get("SECRET_KEY", "psynet-chave-secreta-2026")
 
 ADMIN_SENHA = os.environ.get("ADMIN_SENHA", "psynet2026")
 WHATSAPP_NUMERO = "5527992584747"
+PSYNET_CHAVE_PIX = os.environ.get("PSYNET_CHAVE_PIX", "ffb74477-5a53-4016-b6dc-ef66366a74a8")
+PSYNET_VALOR_MENSAL = float(os.environ.get("PSYNET_VALOR_MENSAL", "89.90"))
+PDV_APP_URL = os.environ.get("PDV_APP_URL", "https://psynet-distribuidora-pdv.onrender.com")
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 DB_PATH = os.path.join(BASE_DIR, "psynet_portfolio.db")
@@ -106,15 +111,15 @@ def init_db():
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    "PsyNet ERP V50 (SaaS & Desktop Híbrido)",
+                    "PsyNet Distribuidora PDV (Multi-Loja & QR Code)",
                     "Sistemas & SaaS",
-                    "Assinatura + Licença",
-                    "Sistema completo de gestão comercial e PDV para oficinas e autocenters com IA integrada para cotação de peças e emissão de PDFs.",
-                    "Desenvolvido com arquitetura híbrida (Desktop de alta performance + Nuvem), o PsyNet ERP V50 oferece controle de Ordens de Serviço, estoque, financeiro blindado, CRM de clientes, assistente de preços com Inteligência Artificial (Gemini), disparo direto no WhatsApp e módulo fiscal NF-e.",
-                    "A partir de R$ 89,90/mês",
+                    "Assinatura Mensal + Teste 7 Dias",
+                    "PDV rápido com leitor de código de barras, autoatendimento QR Code para clientes, fidelidade WhatsApp e ambiente isolado por loja.",
+                    "Sistema web e PWA instalável para distribuidoras de bebidas. Cada loja possui banco isolado e licença própria, com 7 dias de teste grátis ou assinatura mensal via Pix.",
+                    "R$ 89,90/mês (7 dias grátis)",
+                    "/distribuidora-pdv",
+                    "/distribuidora-pdv",
                     "",
-                    "/erp",
-                    "https://www.youtube.com/watch?v=7YzXQvQloaI",
                     1,
                     agora,
                 ),
@@ -127,15 +132,15 @@ def init_db():
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    "IoT & Dashcam Cloud Gateway",
-                    "Hardware & IoT",
-                    "Projeto Sob Encomenda",
-                    "Gateway embarcado com ESP32 e conectividade 4G para captura e upload automatizado de vídeos e telemetria em tempo real.",
-                    "Solução de engenharia embarcada combinando microcontroladores ESP32, modems celulares 4G e integração em nuvem para monitoramento veicular, transmissão de eventos e automação remota.",
-                    "Sob consulta / Projeto dedicado",
+                    "PsyNet ERP V50 (SaaS & Desktop Híbrido)",
+                    "Sistemas & SaaS",
+                    "Assinatura + Licença",
+                    "Sistema completo de gestão comercial e PDV para oficinas e autocenters com IA integrada para cotação de peças e emissão de PDFs.",
+                    "Desenvolvido com arquitetura híbrida (Desktop de alta performance + Nuvem), o PsyNet ERP V50 oferece controle de Ordens de Serviço, estoque, financeiro blindado, CRM de clientes, assistente de preços com Inteligência Artificial (Gemini), disparo direto no WhatsApp e módulo fiscal NF-e.",
+                    "A partir de R$ 89,90/mês",
                     "",
-                    "",
-                    "",
+                    "/erp",
+                    "https://www.youtube.com/watch?v=7YzXQvQloaI",
                     0,
                     agora,
                 ),
@@ -240,6 +245,17 @@ def index():
     return render_template("index.html", projetos=projetos, destaque=destaque)
 
 
+@app.route("/distribuidora-pdv")
+def landing_distribuidora_pdv():
+    return render_template(
+        "landing_pdv.html",
+        pdv_url=PDV_APP_URL,
+        chave_pix=PSYNET_CHAVE_PIX,
+        valor_mensal=PSYNET_VALOR_MENSAL,
+        whatsapp_suporte=WHATSAPP_NUMERO,
+    )
+
+
 @app.route("/erp")
 def erp():
     return render_template("erp.html")
@@ -315,6 +331,45 @@ def api_licenca_teste_gratis():
         return jsonify({"erro": str(e)}), 400
     except Exception as e:
         return jsonify({"erro": f"Erro ao gerar teste grátis: {str(e)}"}), 500
+
+
+@app.route("/api/licenca/assinar-pix", methods=["POST"])
+def api_licenca_assinar_pix():
+    dados = request.get_json(silent=True) or {}
+    nome_loja = (dados.get("cliente_nome") or "").strip()
+    whatsapp = (dados.get("cliente_whatsapp") or "").strip()
+    if not nome_loja:
+        return jsonify({"erro": "Informe o nome da distribuidora."}), 400
+
+    chave = gerar_chave_licenca("distribuidora_pdv")
+    ontem = (hoje_br() - timedelta(days=1)).strftime("%Y-%m-%d")
+
+    criada = criar_licenca({
+        "projeto": "distribuidora_pdv",
+        "cliente_nome": nome_loja,
+        "cliente_whatsapp": whatsapp,
+        "plano": "PRO",
+        "status": "bloqueada",
+        "data_expiracao": ontem,
+        "chave_licenca": chave,
+        "observacoes": "Aguardando confirmação do Pix (30 dias) pelo site",
+    })
+
+    aviso = registrar_aviso_pagamento_pix({
+        "chave_licenca": chave,
+        "projeto": "distribuidora_pdv",
+        "cliente_nome": nome_loja,
+        "cliente_whatsapp": whatsapp,
+        "valor": PSYNET_VALOR_MENSAL,
+        "txid": chave.replace("-", "")[:25],
+    })
+
+    return jsonify({
+        "ok": True,
+        "chave_licenca": criada["chave_licenca"],
+        "txid": aviso["txid"],
+        "valor": PSYNET_VALOR_MENSAL,
+    }), 201
 
 
 @app.route("/api/licenca/avisar-pagamento", methods=["POST"])
