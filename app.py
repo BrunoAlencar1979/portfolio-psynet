@@ -27,11 +27,16 @@ from licencas import (
     init_licencas_db,
     listar_licencas,
     criar_licenca,
+    criar_licenca_teste_7dias,
     atualizar_licenca,
     renovar_dias_licenca,
     alternar_bloqueio_licenca,
     excluir_licenca,
     validar_chave_api,
+    registrar_aviso_pagamento_pix,
+    listar_pagamentos_pendentes,
+    aprovar_pagamento_pix,
+    rejeitar_pagamento_pix,
 )
 
 app = Flask(__name__)
@@ -290,6 +295,40 @@ def api_validar_licenca():
     return jsonify(resultado)
 
 
+@app.route("/api/licenca/teste-gratis", methods=["POST"])
+def api_licenca_teste_gratis():
+    dados = request.get_json(silent=True) or {}
+    try:
+        criada = criar_licenca_teste_7dias(
+            projeto=dados.get("projeto", "distribuidora_pdv"),
+            cliente_nome=dados.get("cliente_nome", ""),
+            cliente_whatsapp=dados.get("cliente_whatsapp", ""),
+        )
+        return jsonify({
+            "ok": True,
+            "chave_licenca": criada["chave_licenca"],
+            "status": criada["status_efetivo"],
+            "data_expiracao": criada["data_expiracao"],
+            "dias_restantes": criada["dias_restantes"],
+        }), 201
+    except ValueError as e:
+        return jsonify({"erro": str(e)}), 400
+    except Exception as e:
+        return jsonify({"erro": f"Erro ao gerar teste grátis: {str(e)}"}), 500
+
+
+@app.route("/api/licenca/avisar-pagamento", methods=["POST"])
+def api_licenca_avisar_pagamento():
+    dados = request.get_json(silent=True) or {}
+    try:
+        aviso = registrar_aviso_pagamento_pix(dados)
+        return jsonify({"ok": True, "aviso": aviso}), 201
+    except ValueError as e:
+        return jsonify({"erro": str(e)}), 400
+    except Exception as e:
+        return jsonify({"erro": f"Erro ao registrar aviso: {str(e)}"}), 500
+
+
 @app.route("/liberar_download", methods=["POST"])
 def liberar_download():
     nome = request.form.get("nome")
@@ -333,6 +372,32 @@ def admin_logout():
 def admin_licencas_pwa():
     _, projetos, _ = listar_licencas()
     return render_template("licencas_pwa.html", projetos=projetos)
+
+
+@app.route("/api/admin/pagamentos-pendentes")
+@login_obrigatorio
+def api_admin_pagamentos_pendentes():
+    return jsonify({"itens": listar_pagamentos_pendentes()})
+
+
+@app.route("/api/admin/pagamentos-pendentes/<int:pag_id>/aprovar", methods=["POST"])
+@login_obrigatorio
+def api_admin_aprovar_pagamento(pag_id):
+    dados = request.get_json(silent=True) or {}
+    dias = int(dados.get("dias") or 30)
+    res = aprovar_pagamento_pix(pag_id, dias=dias)
+    if not res:
+        return jsonify({"erro": "Solicitação não encontrada."}), 404
+    return jsonify({"ok": True})
+
+
+@app.route("/api/admin/pagamentos-pendentes/<int:pag_id>/rejeitar", methods=["POST"])
+@login_obrigatorio
+def api_admin_rejeitar_pagamento(pag_id):
+    ok = rejeitar_pagamento_pix(pag_id)
+    if not ok:
+        return jsonify({"erro": "Solicitação não encontrada."}), 404
+    return jsonify({"ok": True})
 
 
 @app.route("/api/admin/licencas", methods=["GET", "POST"])

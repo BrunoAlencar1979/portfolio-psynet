@@ -43,9 +43,26 @@ def init_licencas_db():
             """
         )
 
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS pagamentos_pendentes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                chave_licenca TEXT NOT NULL,
+                projeto TEXT NOT NULL DEFAULT 'distribuidora_pdv',
+                cliente_nome TEXT NOT NULL DEFAULT '',
+                cliente_whatsapp TEXT NOT NULL DEFAULT '',
+                valor REAL NOT NULL DEFAULT 89.90,
+                txid TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'pendente',
+                criado_em TEXT NOT NULL,
+                resolvido_em TEXT
+            )
+            """
+        )
+
         total = conn.execute("SELECT COUNT(*) FROM licencas").fetchone()[0]
         if total == 0:
-            exp_teste = (hoje_br() + timedelta(days=14)).strftime("%Y-%m-%d")
+            exp_teste = (hoje_br() + timedelta(days=7)).strftime("%Y-%m-%d")
             agora = agora_br_str()
             conn.execute(
                 """
@@ -58,11 +75,11 @@ def init_licencas_db():
                     "distribuidora_pdv",
                     "Exemplo - Distribuidora Demo",
                     "5527999999999",
-                    "PSY-DIST-DEMO14",
+                    "PSY-DIST-DEMO07",
                     "PRO",
                     "teste",
                     exp_teste,
-                    "Chave inicial de demonstração (14 dias)",
+                    "Chave inicial de demonstração (7 dias)",
                     agora,
                     agora,
                 ),
@@ -154,6 +171,7 @@ def listar_licencas(projeto: str = "", status: str = "", busca: str = ""):
 
 
 def criar_licenca(dados: dict) -> dict:
+    init_licencas_db()
     projeto = (dados.get("projeto") or "geral").strip().lower().replace(" ", "_")
     cliente_nome = (dados.get("cliente_nome") or "").strip()
     cliente_whatsapp = normalizar_fone(dados.get("cliente_whatsapp") or "")
@@ -164,7 +182,7 @@ def criar_licenca(dados: dict) -> dict:
     if not cliente_nome:
         raise ValueError("Informe o nome do cliente ou empresa.")
 
-    dias_teste = int(dados.get("dias_teste") or 14)
+    dias_teste = int(dados.get("dias_teste") or 7)
     exp_str = (dados.get("data_expiracao") or "").strip()[:10]
     if not exp_str:
         exp_str = (hoje_br() + timedelta(days=max(1, dias_teste))).strftime("%Y-%m-%d")
@@ -200,6 +218,24 @@ def criar_licenca(dados: dict) -> dict:
         row = conn.execute("SELECT * FROM licencas WHERE id = ?", (novo_id,)).fetchone()
 
     return avaliar_linha_licenca(dict(row))
+
+
+def criar_licenca_teste_7dias(projeto: str, cliente_nome: str, cliente_whatsapp: str = "") -> dict:
+    nome_limpo = (cliente_nome or "").strip()
+    if not nome_limpo:
+        raise ValueError("Informe o nome da loja ou empresa para iniciar o teste.")
+
+    data_exp = (hoje_br() + timedelta(days=7)).strftime("%Y-%m-%d")
+    return criar_licenca({
+        "projeto": projeto or "distribuidora_pdv",
+        "cliente_nome": nome_limpo,
+        "cliente_whatsapp": cliente_whatsapp,
+        "plano": "PRO",
+        "status": "teste",
+        "dias_teste": 7,
+        "data_expiracao": data_exp,
+        "observacoes": "Teste grátis de 7 dias iniciado pelo sistema",
+    })
 
 
 def atualizar_licenca(licenca_id: int, dados: dict) -> dict | None:
@@ -294,6 +330,95 @@ def alternar_bloqueio_licenca(licenca_id: int) -> dict | None:
 def excluir_licenca(licenca_id: int) -> bool:
     with get_lic_db() as conn:
         cur = conn.execute("DELETE FROM licencas WHERE id = ?", (licenca_id,))
+        return cur.rowcount > 0
+
+
+def registrar_aviso_pagamento_pix(dados: dict) -> dict:
+    init_licencas_db()
+    chave = (dados.get("chave_licenca") or "").strip().upper()
+    if not chave:
+        raise ValueError("Chave de licença não informada.")
+
+    projeto = (dados.get("projeto") or "distribuidora_pdv").strip().lower()
+    cliente_nome = (dados.get("cliente_nome") or "Cliente PDV").strip()
+    cliente_whatsapp = normalizar_fone(dados.get("cliente_whatsapp") or "")
+    valor = float(dados.get("valor") or 89.90)
+    txid = (dados.get("txid") or "").strip()
+    agora = agora_br_str()
+
+    with get_lic_db() as conn:
+        existente = conn.execute(
+            "SELECT * FROM pagamentos_pendentes WHERE chave_licenca = ? AND status = 'pendente' ORDER BY id DESC LIMIT 1",
+            (chave,),
+        ).fetchone()
+        if existente:
+            return dict(existente)
+
+        cursor = conn.execute(
+            """
+            INSERT INTO pagamentos_pendentes (
+                chave_licenca, projeto, cliente_nome, cliente_whatsapp,
+                valor, txid, status, criado_em
+            ) VALUES (?, ?, ?, ?, ?, ?, 'pendente', ?)
+            """,
+            (chave, projeto, cliente_nome, cliente_whatsapp, valor, txid, agora),
+        )
+        novo_id = cursor.lastrowid
+        criado = conn.execute("SELECT * FROM pagamentos_pendentes WHERE id = ?", (novo_id,)).fetchone()
+        return dict(criado)
+
+
+def listar_pagamentos_pendentes() -> list[dict]:
+    init_licencas_db()
+    with get_lic_db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM pagamentos_pendentes WHERE status = 'pendente' ORDER BY id DESC"
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def aprovar_pagamento_pix(pagamento_id: int, dias: int = 30) -> dict | None:
+    init_licencas_db()
+    with get_lic_db() as conn:
+        pag = conn.execute("SELECT * FROM pagamentos_pendentes WHERE id = ?", (pagamento_id,)).fetchone()
+        if not pag:
+            return None
+
+        chave = pag["chave_licenca"].strip().upper()
+        agora = agora_br_str()
+        lic = conn.execute("SELECT * FROM licencas WHERE chave_licenca = ?", (chave,)).fetchone()
+
+    if lic:
+        renovar_dias_licenca(lic["id"], dias=dias)
+    else:
+        criar_licenca({
+            "projeto": pag["projeto"] or "distribuidora_pdv",
+            "cliente_nome": pag["cliente_nome"] or "Cliente PDV",
+            "cliente_whatsapp": pag["cliente_whatsapp"] or "",
+            "plano": "PRO",
+            "status": "ativa",
+            "dias_teste": dias,
+            "chave_licenca": chave,
+            "observacoes": f"Ativada via Pix (R$ {float(pag['valor']):.2f})",
+        })
+
+    with get_lic_db() as conn:
+        conn.execute(
+            "UPDATE pagamentos_pendentes SET status = 'aprovado', resolvido_em = ? WHERE id = ?",
+            (agora, pagamento_id),
+        )
+
+    return dict(pag)
+
+
+def rejeitar_pagamento_pix(pagamento_id: int) -> bool:
+    init_licencas_db()
+    agora = agora_br_str()
+    with get_lic_db() as conn:
+        cur = conn.execute(
+            "UPDATE pagamentos_pendentes SET status = 'rejeitado', resolvido_em = ? WHERE id = ?",
+            (agora, pagamento_id),
+        )
         return cur.rowcount > 0
 
 

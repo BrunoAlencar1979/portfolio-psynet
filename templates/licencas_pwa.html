@@ -224,6 +224,17 @@
         </div>
       </div>
 
+      <div
+        class="card"
+        id="card-pagamentos"
+        style="display: none; border-color: #f59e0b"
+      >
+        <h2 style="color: #fbbf24">
+          Pagamentos Pix Aguardando Conferência (<span id="qtd-pags">0</span>)
+        </h2>
+        <div id="lista-pagamentos" style="margin-top: 12px"></div>
+      </div>
+
       <div class="card">
         <h2 id="form-titulo">Nova Licença de Projeto</h2>
         <input type="hidden" id="edit-id" />
@@ -267,7 +278,7 @@
           </div>
           <div>
             <label>Dias de Teste (se não informar data)</label>
-            <input id="f-dias" type="number" min="1" value="14" />
+            <input id="f-dias" type="number" min="1" value="7" />
           </div>
           <div>
             <label>Data de Vencimento (YYYY-MM-DD)</label>
@@ -279,10 +290,7 @@
           </div>
         </div>
         <label>Observações</label>
-        <input
-          id="f-obs"
-          placeholder="Ex: Demonstração sexta-feira, cobrança dia 10"
-        />
+        <input id="f-obs" placeholder="Ex: Unidade 01 de 5, cobrança mensal" />
 
         <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px">
           <button class="btn btn-green" onclick="salvarLicenca()">
@@ -333,7 +341,9 @@
     <div class="toast" id="toast"></div>
 
     <script>
+      const PDV_BASE_URL = "https://psynet-distribuidora-pdv.onrender.com";
       let deferredPrompt = null;
+
       window.addEventListener("beforeinstallprompt", (e) => {
         e.preventDefault();
         deferredPrompt = e;
@@ -361,6 +371,26 @@
         }, 2600);
       }
 
+      async function copiarTextoSeguro(texto, msgSucesso) {
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(texto);
+          } else {
+            const ta = document.createElement("textarea");
+            ta.value = texto;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+          }
+          mostrarToast(msgSucesso);
+        } catch (err) {
+          mostrarToast("Não foi possível copiar automaticamente.");
+        }
+      }
+
       function limparForm() {
         document.getElementById("edit-id").value = "";
         document.getElementById("form-titulo").textContent =
@@ -369,7 +399,7 @@
         document.getElementById("f-zap").value = "";
         document.getElementById("f-plano").value = "PRO";
         document.getElementById("f-status").value = "teste";
-        document.getElementById("f-dias").value = "14";
+        document.getElementById("f-dias").value = "7";
         document.getElementById("f-exp").value = "";
         document.getElementById("f-chave").value = "";
         document.getElementById("f-obs").value = "";
@@ -462,8 +492,79 @@
       }
 
       function copiarChave(chave) {
-        navigator.clipboard?.writeText(chave);
-        mostrarToast(`Chave ${chave} copiada!`);
+        copiarTextoSeguro(chave, `Chave ${chave} copiada!`);
+      }
+
+      function copiarLinkLoja(chave) {
+        const urlLoja = `${PDV_BASE_URL}/loja/${encodeURIComponent(chave)}/pdv`;
+        copiarTextoSeguro(urlLoja, "Link da loja copiado!");
+      }
+
+      async function carregarPagamentosPendentes() {
+        const resp = await fetch("/api/admin/pagamentos-pendentes");
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const itens = data.itens || [];
+        const card = document.getElementById("card-pagamentos");
+        const box = document.getElementById("lista-pagamentos");
+        document.getElementById("qtd-pags").textContent = itens.length;
+
+        if (!itens.length) {
+          card.style.display = "none";
+          return;
+        }
+        card.style.display = "block";
+        box.innerHTML = itens
+          .map(
+            (p) => `
+          <div class="lic-card" style="border-color:#f59e0b;">
+            <div class="lic-head">
+              <div>
+                <strong>${p.cliente_nome}</strong>
+                <span style="color:#9ca3af;font-size:0.85rem;"> • R$ ${Number(p.valor).toFixed(2)} • TXID: ${p.txid || "-"}</span>
+              </div>
+              <span class="badge b-teste">CONFERIR BB</span>
+            </div>
+            <div class="chave-box">${p.chave_licenca}</div>
+            <div style="font-size:0.82rem;color:#9ca3af;margin-top:6px;">Avisado em: ${p.criado_em}</div>
+            <div class="actions">
+              <button class="btn btn-green" onclick="aprovarPagamentoPix(${p.id})">Confirmar Pix (+30 Dias)</button>
+              <button class="btn btn-red" onclick="rejeitarPagamentoPix(${p.id})">Recusar</button>
+            </div>
+          </div>
+        `,
+          )
+          .join("");
+      }
+
+      async function aprovarPagamentoPix(id) {
+        const resp = await fetch(
+          `/api/admin/pagamentos-pendentes/${id}/aprovar`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ dias: 30 }),
+          },
+        );
+        if (resp.ok) {
+          mostrarToast("Pagamento aprovado e +30 dias liberados!");
+          carregarPagamentosPendentes();
+          carregarLicencas();
+        }
+      }
+
+      async function rejeitarPagamentoPix(id) {
+        if (!confirm("Remover este aviso de pagamento?")) return;
+        const resp = await fetch(
+          `/api/admin/pagamentos-pendentes/${id}/rejeitar`,
+          {
+            method: "POST",
+          },
+        );
+        if (resp.ok) {
+          mostrarToast("Aviso removido.");
+          carregarPagamentosPendentes();
+        }
       }
 
       function renderLista(itens) {
@@ -483,11 +584,14 @@
                   : `Vencida há ${Math.abs(item.dias_restantes)} dia(s)`
                 : "";
 
+            const linkLoja = `${PDV_BASE_URL}/loja/${encodeURIComponent(item.chave_licenca)}/pdv`;
             const zapLink = item.cliente_whatsapp
-              ? `https://wa.me/${item.cliente_whatsapp}?text=${encodeURIComponent(`Olá ${item.cliente_nome}! Sua chave do projeto ${item.projeto} é: ${item.chave_licenca} (validade: ${item.data_expiracao}).`)}`
+              ? `https://wa.me/${item.cliente_whatsapp}?text=${encodeURIComponent(`Olá ${item.cliente_nome}! Sua chave do projeto ${item.projeto} é: ${item.chave_licenca} (validade: ${item.data_expiracao}). Link da loja: ${linkLoja}`)}`
               : "";
 
             const jsonStr = encodeURIComponent(JSON.stringify(item));
+            const ehPdv =
+              (item.projeto || "").toLowerCase() === "distribuidora_pdv";
 
             return `
         <div class="lic-card">
@@ -505,6 +609,7 @@
             </div>
             <div class="actions">
                 <button class="btn btn-blue" onclick="copiarChave('${item.chave_licenca}')">Copiar Chave</button>
+                ${ehPdv ? `<button class="btn btn-gray" onclick="copiarLinkLoja('${item.chave_licenca}')">Copiar Link Loja</button>` : ""}
                 <button class="btn btn-green" onclick="renovarDias(${item.id}, 30)">+30 Dias</button>
                 <button class="btn btn-amber" onclick="alternarBloqueio(${item.id})">${item.status === "bloqueada" ? "Desbloquear" : "Bloquear"}</button>
                 <button class="btn btn-gray" onclick="preencherEdicao(JSON.parse(decodeURIComponent('${jsonStr}')))">Editar</button>
@@ -535,7 +640,11 @@
         renderLista(data.itens || []);
       }
 
-      document.addEventListener("DOMContentLoaded", carregarLicencas);
+      document.addEventListener("DOMContentLoaded", () => {
+        carregarLicencas();
+        carregarPagamentosPendentes();
+        setInterval(carregarPagamentosPendentes, 15000);
+      });
     </script>
   </body>
 </html>
