@@ -54,7 +54,13 @@ def _get_lic_pool():
     if _LIC_POOL is None:
         with _LIC_POOL_LOCK:
             if _LIC_POOL is None:
-                _LIC_POOL = ThreadedConnectionPool(1, 8, LICENCAS_DATABASE_URL, sslmode="require")
+                _LIC_POOL = ThreadedConnectionPool(
+                    1,
+                    8,
+                    LICENCAS_DATABASE_URL,
+                    sslmode="require",
+                    connect_timeout=5,
+                )
     return _LIC_POOL
 
 
@@ -65,23 +71,41 @@ class _PgCursorWrapper:
 
     def execute(self, sql: str, params=()):
         s = sql.replace("?", "%s")
-        if s.lstrip().upper().startswith("INSERT INTO") and "RETURNING" not in s.upper():
-            self._cur.execute(s.rstrip(";") + " RETURNING id", params or ())
-            row = self._cur.fetchone()
-            self.lastrowid = row["id"] if row else None
+        try:
+            if s.lstrip().upper().startswith("INSERT INTO") and "RETURNING" not in s.upper():
+                self._cur.execute(s.rstrip(";") + " RETURNING id", params or ())
+                row = self._cur.fetchone()
+                self.lastrowid = row["id"] if row else None
+                return self
+            self._cur.execute(s, params or ())
             return self
-        self._cur.execute(s, params or ())
-        return self
+        finally:
+            pass
 
     def fetchone(self):
-        return self._cur.fetchone()
+        try:
+            return self._cur.fetchone()
+        finally:
+            self._close_cursor()
 
     def fetchall(self):
-        return self._cur.fetchall()
+        try:
+            return self._cur.fetchall()
+        finally:
+            self._close_cursor()
+
+    def _close_cursor(self):
+        try:
+            if not self._cur.closed:
+                self._cur.close()
+        except Exception:
+            pass
 
     @property
     def rowcount(self):
-        return self._cur.rowcount
+        rc = self._cur.rowcount
+        self._close_cursor()
+        return rc
 
 
 class _PgConnWrapper:
