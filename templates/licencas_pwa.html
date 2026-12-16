@@ -245,7 +245,7 @@
               id="f-projeto"
               list="lista-projetos"
               value="distribuidora_pdv"
-              placeholder="Ex: distribuidora_pdv"
+              placeholder="Ex: distribuiduidora_pdv"
             />
             <datalist id="lista-projetos">
               {% for p in projetos %}
@@ -344,6 +344,16 @@
       const PDV_BASE_URL = "https://psynet-distribuidora-pdv.onrender.com";
       let deferredPrompt = null;
 
+      async function fetchComTimeout(url, options = {}, timeoutMs = 6000) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          return await fetch(url, { ...options, signal: controller.signal });
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
       window.addEventListener("beforeinstallprompt", (e) => {
         e.preventDefault();
         deferredPrompt = e;
@@ -439,55 +449,71 @@
           : "/api/admin/licencas";
         const method = editId ? "PUT" : "POST";
 
-        const resp = await fetch(url, {
-          method,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        const data = await resp.json();
-        if (!resp.ok) {
-          alert(data.erro || "Erro ao salvar licença.");
-          return;
+        try {
+          const resp = await fetchComTimeout(url, {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await resp.json();
+          if (!resp.ok) {
+            alert(data.erro || "Erro ao salvar licença.");
+            return;
+          }
+          mostrarToast(
+            editId
+              ? "Licença atualizada!"
+              : `Chave criada: ${data.chave_licenca}`,
+          );
+          limparForm();
+          carregarLicencas();
+        } catch (err) {
+          alert("Tempo esgotado ou falha ao salvar licença.");
         }
-        mostrarToast(
-          editId
-            ? "Licença atualizada!"
-            : `Chave criada: ${data.chave_licenca}`,
-        );
-        limparForm();
-        carregarLicencas();
       }
 
       async function renovarDias(id, dias) {
-        const resp = await fetch(`/api/admin/licencas/${id}/renovar`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ dias }),
-        });
-        if (resp.ok) {
-          mostrarToast(`Renovada por +${dias} dias!`);
-          carregarLicencas();
+        try {
+          const resp = await fetchComTimeout(`/api/admin/licencas/${id}/renovar`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ dias }),
+          });
+          if (resp.ok) {
+            mostrarToast(`Renovada por +${dias} dias!`);
+            carregarLicencas();
+          }
+        } catch (err) {
+          mostrarToast("Falha ao renovar licença.");
         }
       }
 
       async function alternarBloqueio(id) {
-        const resp = await fetch(`/api/admin/licencas/${id}/toggle-bloqueio`, {
-          method: "POST",
-        });
-        if (resp.ok) {
-          mostrarToast("Status de bloqueio alterado!");
-          carregarLicencas();
+        try {
+          const resp = await fetchComTimeout(`/api/admin/licencas/${id}/toggle-bloqueio`, {
+            method: "POST",
+          });
+          if (resp.ok) {
+            mostrarToast("Status de bloqueio alterado!");
+            carregarLicencas();
+          }
+        } catch (err) {
+          mostrarToast("Falha ao alterar bloqueio.");
         }
       }
 
       async function excluirLicenca(id, chave) {
         if (!confirm(`Excluir permanentemente a chave ${chave}?`)) return;
-        const resp = await fetch(`/api/admin/licencas/${id}`, {
-          method: "DELETE",
-        });
-        if (resp.ok) {
-          mostrarToast("Licença excluída.");
-          carregarLicencas();
+        try {
+          const resp = await fetchComTimeout(`/api/admin/licencas/${id}`, {
+            method: "DELETE",
+          });
+          if (resp.ok) {
+            mostrarToast("Licença excluída.");
+            carregarLicencas();
+          }
+        } catch (err) {
+          mostrarToast("Falha ao excluir licença.");
         }
       }
 
@@ -501,22 +527,23 @@
       }
 
       async function carregarPagamentosPendentes() {
-        const resp = await fetch("/api/admin/pagamentos-pendentes");
-        if (!resp.ok) return;
-        const data = await resp.json();
-        const itens = data.itens || [];
-        const card = document.getElementById("card-pagamentos");
-        const box = document.getElementById("lista-pagamentos");
-        document.getElementById("qtd-pags").textContent = itens.length;
+        try {
+          const resp = await fetchComTimeout("/api/admin/pagamentos-pendentes", {}, 5000);
+          if (!resp.ok) return;
+          const data = await resp.json();
+          const itens = data.itens || [];
+          const card = document.getElementById("card-pagamentos");
+          const box = document.getElementById("lista-pagamentos");
+          document.getElementById("qtd-pags").textContent = itens.length;
 
-        if (!itens.length) {
-          card.style.display = "none";
-          return;
-        }
-        card.style.display = "block";
-        box.innerHTML = itens
-          .map(
-            (p) => `
+          if (!itens.length) {
+            card.style.display = "none";
+            return;
+          }
+          card.style.display = "block";
+          box.innerHTML = itens
+            .map(
+              (p) => `
           <div class="lic-card" style="border-color:#f59e0b;">
             <div class="lic-head">
               <div>
@@ -533,37 +560,48 @@
             </div>
           </div>
         `,
-          )
-          .join("");
+            )
+            .join("");
+        } catch (err) {
+          // Ignora timeout silenciosamente no polling
+        }
       }
 
       async function aprovarPagamentoPix(id) {
-        const resp = await fetch(
-          `/api/admin/pagamentos-pendentes/${id}/aprovar`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ dias: 30 }),
-          },
-        );
-        if (resp.ok) {
-          mostrarToast("Pagamento aprovado e +30 dias liberados!");
-          carregarPagamentosPendentes();
-          carregarLicencas();
+        try {
+          const resp = await fetchComTimeout(
+            `/api/admin/pagamentos-pendentes/${id}/aprovar`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ dias: 30 }),
+            },
+          );
+          if (resp.ok) {
+            mostrarToast("Pagamento aprovado e +30 dias liberados!");
+            carregarPagamentosPendentes();
+            carregarLicencas();
+          }
+        } catch (err) {
+          mostrarToast("Falha ao aprovar pagamento.");
         }
       }
 
       async function rejeitarPagamentoPix(id) {
         if (!confirm("Remover este aviso de pagamento?")) return;
-        const resp = await fetch(
-          `/api/admin/pagamentos-pendentes/${id}/rejeitar`,
-          {
-            method: "POST",
-          },
-        );
-        if (resp.ok) {
-          mostrarToast("Aviso removido.");
-          carregarPagamentosPendentes();
+        try {
+          const resp = await fetchComTimeout(
+            `/api/admin/pagamentos-pendentes/${id}/rejeitar`,
+            {
+              method: "POST",
+            },
+          );
+          if (resp.ok) {
+            mostrarToast("Aviso removido.");
+            carregarPagamentosPendentes();
+          }
+        } catch (err) {
+          mostrarToast("Falha ao remover aviso.");
         }
       }
 
@@ -622,28 +660,36 @@
       }
 
       async function carregarLicencas() {
+        const box = document.getElementById("lista-licencas");
         const projeto = document.getElementById("filtro-projeto").value;
         const status = document.getElementById("filtro-status").value;
         const busca = document.getElementById("filtro-busca").value;
 
         const params = new URLSearchParams({ projeto, status, busca });
-        const resp = await fetch(`/api/admin/licencas?${params.toString()}`);
-        if (!resp.ok) return;
-        const data = await resp.json();
+        try {
+          const resp = await fetchComTimeout(`/api/admin/licencas?${params.toString()}`, {}, 6000);
+          if (!resp.ok) {
+            box.innerHTML = `<p style="color:#f87171;">Não foi possível carregar as licenças (status ${resp.status}).</p>`;
+            return;
+          }
+          const data = await resp.json();
 
-        document.getElementById("st-total").textContent = data.resumo.total;
-        document.getElementById("st-ativas").textContent = data.resumo.ativas;
-        document.getElementById("st-teste").textContent = data.resumo.teste;
-        document.getElementById("st-alerta").textContent =
-          data.resumo.bloqueadas + data.resumo.vencidas;
+          document.getElementById("st-total").textContent = data.resumo?.total ?? 0;
+          document.getElementById("st-ativas").textContent = data.resumo?.ativas ?? 0;
+          document.getElementById("st-teste").textContent = data.resumo?.teste ?? 0;
+          document.getElementById("st-alerta").textContent =
+            (data.resumo?.bloqueadas ?? 0) + (data.resumo?.vencidas ?? 0);
 
-        renderLista(data.itens || []);
+          renderLista(data.itens || []);
+        } catch (err) {
+          box.innerHTML = `<p style="color:#fbbf24;">Tempo esgotado ao consultar licenças. Verifique a conexão com o banco e recarregue.</p>`;
+        }
       }
 
       document.addEventListener("DOMContentLoaded", () => {
         carregarLicencas();
         carregarPagamentosPendentes();
-        setInterval(carregarPagamentosPendentes, 15000);
+        setInterval(carregarPagamentosPendentes, 20000);
       });
     </script>
   </body>
