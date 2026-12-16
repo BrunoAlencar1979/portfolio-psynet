@@ -63,6 +63,8 @@ os.makedirs(UPLOAD_VIDEOS, exist_ok=True)
 EXTENSOES_FOTO = {"png", "jpg", "jpeg", "webp", "gif"}
 EXTENSOES_VIDEO = {"mp4", "webm", "ogg"}
 
+_BANCOS_INICIALIZADOS = False
+
 
 @app.route("/ping")
 def ping():
@@ -152,6 +154,25 @@ def init_db():
                     agora,
                 ),
             )
+
+
+def garantir_bancos_inicializados():
+    global _BANCOS_INICIALIZADOS
+    if _BANCOS_INICIALIZADOS:
+        return
+    try:
+        init_db()
+        init_licencas_db()
+        _BANCOS_INICIALIZADOS = True
+    except Exception as e:
+        print(f"Aviso ao inicializar bancos na requisição: {e}")
+
+
+@app.before_request
+def _preparar_requisicao():
+    if request.endpoint == "ping":
+        return
+    garantir_bancos_inicializados()
 
 
 def arquivo_permitido(filename, extensoes):
@@ -743,8 +764,6 @@ def admin_excluir(projeto_id):
     return redirect(url_for("admin_painel"))
 
 
-init_db()
-init_licencas_db()
-
 if __name__ == "__main__":
+    garantir_bancos_inicializados()
     app.run(debug=True)
