@@ -72,7 +72,7 @@ def ping():
 
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=5)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -170,7 +170,7 @@ def garantir_bancos_inicializados():
 
 @app.before_request
 def _preparar_requisicao():
-    if request.endpoint == "ping":
+    if request.method == "HEAD" or request.endpoint in ("ping", "index"):
         return
     garantir_bancos_inicializados()
 
@@ -200,29 +200,33 @@ def login_obrigatorio(f):
 
 
 def carregar_projetos():
-    with get_db() as conn:
-        rows = conn.execute(
-            "SELECT * FROM projetos ORDER BY destaque DESC, id DESC"
-        ).fetchall()
-
-        projetos = []
-        for row in rows:
-            p = dict(row)
-            fotos = conn.execute(
-                "SELECT id, arquivo FROM projeto_fotos WHERE projeto_id = ? ORDER BY id ASC",
-                (p["id"],),
+    try:
+        with get_db() as conn:
+            rows = conn.execute(
+                "SELECT * FROM projetos ORDER BY destaque DESC, id DESC"
             ).fetchall()
-            p["fotos_detalhes"] = [dict(f) for f in fotos]
-            p["fotos"] = [f["arquivo"] for f in fotos]
-            p["capa"] = p["fotos"][0] if p["fotos"] else None
-            p["youtube_embed"] = extrair_youtube_embed(p["video_url"])
 
-            msg_whats = quote(
-                f"Olá Bruno! Vi o projeto *{p['nome']}* no seu portfólio (psynet.net.br) e gostaria de conversar sobre negócios/contratação."
-            )
-            p["whatsapp_url"] = f"https://wa.me/{WHATSAPP_NUMERO}?text={msg_whats}"
-            projetos.append(p)
-        return projetos
+            projetos = []
+            for row in rows:
+                p = dict(row)
+                fotos = conn.execute(
+                    "SELECT id, arquivo FROM projeto_fotos WHERE projeto_id = ? ORDER BY id ASC",
+                    (p["id"],),
+                ).fetchall()
+                p["fotos_detalhes"] = [dict(f) for f in fotos]
+                p["fotos"] = [f["arquivo"] for f in fotos]
+                p["capa"] = p["fotos"][0] if p["fotos"] else None
+                p["youtube_embed"] = extrair_youtube_embed(p["video_url"])
+
+                msg_whats = quote(
+                    f"Olá Bruno! Vi o projeto *{p['nome']}* no seu portfólio (psynet.net.br) e gostaria de conversar sobre negócios/contratação."
+                )
+                p["whatsapp_url"] = f"https://wa.me/{WHATSAPP_NUMERO}?text={msg_whats}"
+                projetos.append(p)
+            return projetos
+    except Exception as e:
+        print(f"Aviso ao carregar projetos: {e}")
+        return []
 
 
 def enviar_alerta_lead(nome, whatsapp):
@@ -238,7 +242,7 @@ def enviar_alerta_lead(nome, whatsapp):
     msg["To"] = EMAIL_ORIGEM
 
     try:
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as server:
             server.login(EMAIL_ORIGEM, SENHA_APP)
             server.send_message(msg)
     except Exception as e:
@@ -265,6 +269,12 @@ def conectar_planilha():
 # --- ROTAS PÚBLICAS ---
 @app.route("/")
 def index():
+    try:
+        if not _BANCOS_INICIALIZADOS:
+            init_db()
+    except Exception as e:
+        print(f"Aviso ao iniciar SQLite em /: {e}")
+
     projetos = carregar_projetos()
     destaque = next(
         (p for p in projetos if p["destaque"] == 1),
