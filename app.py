@@ -66,6 +66,7 @@ os.makedirs(UPLOAD_VIDEOS, exist_ok=True)
 EXTENSOES_FOTO = {"png", "jpg", "jpeg", "webp", "gif"}
 EXTENSOES_VIDEO = {"mp4", "webm", "ogg"}
 
+PROJETOS_LICENCA_PADRAO = ["agenda_creche", "distribuidora_pdv", "psynet_erp", "whatsapp_bot"]
 _BANCOS_INICIALIZADOS = False
 
 
@@ -467,24 +468,16 @@ def admin_logout():
 @app.route("/admin/licencas")
 @login_obrigatorio
 def admin_licencas_pwa():
-    projetos = []
-    try:
-        garantir_bancos_inicializados()
-        _, projetos, _ = listar_licencas()
-    except Exception as e:
-        print(f"Aviso ao carregar licenças no /admin/licencas: {e}")
-        flash("Banco de licenças indisponível no momento.", "erro")
-    return render_template("licencas_pwa.html", projetos=projetos)
+    return render_template("licencas_pwa.html", projetos=PROJETOS_LICENCA_PADRAO)
 
 
 @app.route("/api/admin/pagamentos-pendentes")
 @login_obrigatorio
 def api_admin_pagamentos_pendentes():
     try:
-        garantir_bancos_inicializados()
         return jsonify({"itens": listar_pagamentos_pendentes()})
     except Exception as e:
-        return jsonify({"itens": [], "erro": str(e)}), 500
+        return jsonify({"itens": [], "erro": str(e)}), 200
 
 
 @app.route("/api/admin/pagamentos-pendentes/<int:pag_id>/aprovar", methods=["POST"])
@@ -512,7 +505,6 @@ def api_admin_rejeitar_pagamento(pag_id):
 @app.route("/api/admin/licencas", methods=["GET", "POST"])
 @login_obrigatorio
 def api_admin_licencas():
-    garantir_bancos_inicializados()
     if request.method == "GET":
         try:
             itens, projetos, resumo = listar_licencas(
@@ -522,8 +514,14 @@ def api_admin_licencas():
             )
             return jsonify({"itens": itens, "projetos": projetos, "resumo": resumo})
         except Exception as e:
-            return jsonify({"itens": [], "projetos": [], "resumo": {}, "erro": str(e)}), 500
+            return jsonify({
+                "itens": [],
+                "projetos": PROJETOS_LICENCA_PADRAO,
+                "resumo": {"total": 0, "ativas": 0, "teste": 0, "bloqueadas": 0, "vencidas": 0},
+                "erro": str(e),
+            }), 200
 
+    garantir_bancos_inicializados()
     try:
         dados = request.get_json(silent=True) or {}
         criada = criar_licenca(dados)
