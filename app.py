@@ -42,7 +42,11 @@ from licencas import (
     fechar_lic_db_requisicao,
 )
 
-app = Flask(__name__)
+BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+TEMPLATE_DIR = os.path.join(BASE_DIR, "modelos") if os.path.isdir(os.path.join(BASE_DIR, "modelos")) else os.path.join(BASE_DIR, "templates")
+STATIC_DIR = os.path.join(BASE_DIR, "estático") if os.path.isdir(os.path.join(BASE_DIR, "estático")) else os.path.join(BASE_DIR, "static")
+
+app = Flask(__name__, template_folder=TEMPLATE_DIR, static_folder=STATIC_DIR)
 app.secret_key = os.environ.get("SECRET_KEY", "psynet-chave-secreta-2026")
 app.teardown_appcontext(fechar_lic_db_requisicao)
 
@@ -52,10 +56,9 @@ PSYNET_CHAVE_PIX = os.environ.get("PSYNET_CHAVE_PIX", "ffb74477-5a53-4016-b6dc-e
 PSYNET_VALOR_MENSAL = float(os.environ.get("PSYNET_VALOR_MENSAL", "89.90"))
 PDV_APP_URL = os.environ.get("PDV_APP_URL", "https://psynet-distribuidora-pdv.onrender.com")
 
-BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 DB_PATH = os.path.join(BASE_DIR, "psynet_portfolio.db")
-UPLOAD_FOTOS = os.path.join(BASE_DIR, "static", "uploads", "fotos")
-UPLOAD_VIDEOS = os.path.join(BASE_DIR, "static", "uploads", "videos")
+UPLOAD_FOTOS = os.path.join(STATIC_DIR, "uploads", "fotos")
+UPLOAD_VIDEOS = os.path.join(STATIC_DIR, "uploads", "videos")
 
 os.makedirs(UPLOAD_FOTOS, exist_ok=True)
 os.makedirs(UPLOAD_VIDEOS, exist_ok=True)
@@ -308,8 +311,7 @@ def termos_servico_rolador_rpg():
 
 @app.route("/app-ads.txt")
 def app_ads_txt():
-    static_dir = os.path.join(app.root_path, "static")
-    return send_from_directory(static_dir, "app-ads.txt", mimetype="text/plain; charset=utf-8")
+    return send_from_directory(STATIC_DIR, "app-ads.txt", mimetype="text/plain; charset=utf-8")
 
 
 @app.route("/manifest-licencas.json")
@@ -676,7 +678,7 @@ def admin_editar(projeto_id):
 
         video_arquivo = projeto_edit["video_arquivo"]
         if remover_video and video_arquivo:
-            caminho_antigo = os.path.join(BASE_DIR, "static", video_arquivo)
+            caminho_antigo = os.path.join(STATIC_DIR, video_arquivo)
             if os.path.exists(caminho_antigo):
                 os.remove(caminho_antigo)
             video_arquivo = None
@@ -685,7 +687,7 @@ def admin_editar(projeto_id):
         if arquivo_vid and arquivo_vid.filename:
             if arquivo_permitido(arquivo_vid.filename, EXTENSOES_VIDEO):
                 if video_arquivo:
-                    caminho_antigo = os.path.join(BASE_DIR, "static", video_arquivo)
+                    caminho_antigo = os.path.join(STATIC_DIR, video_arquivo)
                     if os.path.exists(caminho_antigo):
                         os.remove(caminho_antigo)
                 nome_seguro = f"{datetime.now().strftime('%Y%m%d%H%M%S')}_{secure_filename(arquivo_vid.filename)}"
@@ -750,7 +752,7 @@ def admin_excluir_foto(foto_id):
             "SELECT arquivo FROM projeto_fotos WHERE id = ?", (foto_id,)
         ).fetchone()
         if foto:
-            caminho = os.path.join(BASE_DIR, "static", foto["arquivo"])
+            caminho = os.path.join(STATIC_DIR, foto["arquivo"])
             if os.path.exists(caminho):
                 os.remove(caminho)
             conn.execute("DELETE FROM projeto_fotos WHERE id = ?", (foto_id,))
@@ -784,12 +786,12 @@ def admin_excluir(projeto_id):
         ).fetchone()
 
         for f in fotos:
-            caminho = os.path.join(BASE_DIR, "static", f["arquivo"])
+            caminho = os.path.join(STATIC_DIR, f["arquivo"])
             if os.path.exists(caminho):
                 os.remove(caminho)
 
         if proj and proj["video_arquivo"]:
-            caminho_vid = os.path.join(BASE_DIR, "static", proj["video_arquivo"])
+            caminho_vid = os.path.join(STATIC_DIR, proj["video_arquivo"])
             if os.path.exists(caminho_vid):
                 os.remove(caminho_vid)
 
