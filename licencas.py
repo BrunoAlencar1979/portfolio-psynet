@@ -56,10 +56,11 @@ def _get_lic_pool():
             if _LIC_POOL is None:
                 _LIC_POOL = ThreadedConnectionPool(
                     1,
-                    8,
+                    6,
                     LICENCAS_DATABASE_URL,
                     sslmode="require",
-                    connect_timeout=5,
+                    connect_timeout=3,
+                    options="-c statement_timeout=5000",
                 )
     return _LIC_POOL
 
@@ -123,11 +124,17 @@ class _PgConnWrapper:
 
     def commit(self):
         if not self._closed:
-            self._conn.commit()
+            try:
+                self._conn.commit()
+            except Exception:
+                pass
 
     def rollback(self):
         if not self._closed:
-            self._conn.rollback()
+            try:
+                self._conn.rollback()
+            except Exception:
+                pass
 
     def release(self):
         if self._closed:
@@ -192,7 +199,7 @@ def get_lic_db():
         raw_conn = pool.getconn()
         return _PgConnWrapper(raw_conn, pool=pool, managed_by_g=False)
 
-    conn = sqlite3.connect(LICENCAS_DB_PATH)
+    conn = sqlite3.connect(LICENCAS_DB_PATH, timeout=3)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -207,8 +214,9 @@ def init_licencas_db(force: bool = False):
             return
 
         pk_col = "SERIAL PRIMARY KEY" if usa_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
-        conn = get_lic_db()
+        conn = None
         try:
+            conn = get_lic_db()
             with conn:
                 conn.execute(
                     f"""
@@ -270,13 +278,18 @@ def init_licencas_db(force: bool = False):
                             agora,
                         ),
                     )
+            _LIC_INIT_DONE = True
+        except Exception as e:
+            print(f"Aviso init_licencas_db: {e}")
         finally:
-            if isinstance(conn, _PgConnWrapper) and not conn._managed_by_g:
-                conn.release()
-            elif not usa_postgres():
-                conn.close()
-
-        _LIC_INIT_DONE = True
+            if conn is not None:
+                if isinstance(conn, _PgConnWrapper) and not conn._managed_by_g:
+                    conn.release()
+                elif not usa_postgres():
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
 
 
 def gerar_chave_licenca(projeto: str) -> str:
@@ -327,41 +340,54 @@ def avaliar_linha_licenca(row_dict: dict) -> dict:
 
 
 def listar_licencas(projeto: str = "", status: str = "", busca: str = ""):
-    init_licencas_db()
-    query = "SELECT * FROM licencas WHERE 1=1"
-    params = []
-
-    if projeto and projeto != "TODOS":
-        query += " AND LOWER(projeto) = LOWER(?)"
-        params.append(projeto.strip())
-
-    if busca and busca.strip():
-        termo = f"%{busca.strip()}%"
-        query += " AND (cliente_nome LIKE ? OR chave_licenca LIKE ? OR projeto LIKE ? OR cliente_whatsapp LIKE ?)"
-        params.extend([termo, termo, termo, termo])
-
-    query += " ORDER BY id DESC"
-
-    with get_lic_db() as conn:
-        rows = conn.execute(query, params).fetchall()
-
-    itens = [avaliar_linha_licenca(dict(r)) for r in rows]
-    if status and status != "TODOS":
-        itens = [i for i in itens if i["status_efetivo"] == status.lower()]
-
-    projetos_distintos = sorted(
-        list({i["projeto"] for i in itens} | {"distribuidora_pdv", "psynet_erp", "agenda_creche", "whatsapp_bot"})
-    )
-
-    resumo = {
-        "total": len(itens),
-        "ativas": sum(1 for i in itens if i["status_efetivo"] == "ativa"),
-        "teste": sum(1 for i in itens if i["status_efetivo"] == "teste"),
-        "bloqueadas": sum(1 for i in itens if i["status_efetivo"] == "bloqueada"),
-        "vencidas": sum(1 for i in itens if i["status_efetivo"] == "vencida"),
+    projetos_padrao = ["agenda_creche", "distribuidora_pdv", "psynet_erp", "whatsapp_bot"]
+    resumo_vazio = {
+        "total": 0,
+        "ativas": 0,
+        "teste": 0,
+        "bloqueadas": 0,
+        "vencidas": 0,
     }
 
-    return itens, projetos_distintos, resumo
+    try:
+        init_licencas_db()
+        query = "SELECT * FROM licencas WHERE 1=1"
+        params = []
+
+        if projeto and projeto != "TODOS":
+            query += " AND LOWER(projeto) = LOWER(?)"
+            params.append(projeto.strip())
+
+        if busca and busca.strip():
+            termo = f"%{busca.strip()}%"
+            query += " AND (cliente_nome LIKE ? OR chave_licenca LIKE ? OR projeto LIKE ? OR cliente_whatsapp LIKE ?)"
+            params.extend([termo, termo, termo, termo])
+
+        query += " ORDER BY id DESC"
+
+        with get_lic_db() as conn:
+            rows = conn.execute(query, params).fetchall()
+
+        itens = [avaliar_linha_licenca(dict(r)) for r in rows]
+        if status and status != "TODOS":
+            itens = [i for i in itens if i["status_efetivo"] == status.lower()]
+
+        projetos_distintos = sorted(
+            list({i["projeto"] for i in itens} | set(projetos_padrao))
+        )
+
+        resumo = {
+            "total": len(itens),
+            "ativas": sum(1 for i in itens if i["status_efetivo"] == "ativa"),
+            "teste": sum(1 for i in itens if i["status_efetivo"] == "teste"),
+            "bloqueadas": sum(1 for i in itens if i["status_efetivo"] == "bloqueada"),
+            "vencidas": sum(1 for i in itens if i["status_efetivo"] == "vencida"),
+        }
+
+        return itens, projetos_distintos, resumo
+    except Exception as e:
+        print(f"Aviso listar_licencas: {e}")
+        return [], projetos_padrao, resumo_vazio
 
 
 def criar_licenca(dados: dict) -> dict:
@@ -569,12 +595,16 @@ def registrar_aviso_pagamento_pix(dados: dict) -> dict:
 
 
 def listar_pagamentos_pendentes() -> list[dict]:
-    init_licencas_db()
-    with get_lic_db() as conn:
-        rows = conn.execute(
-            "SELECT * FROM pagamentos_pendentes WHERE status = 'pendente' ORDER BY id DESC"
-        ).fetchall()
-        return [dict(r) for r in rows]
+    try:
+        init_licencas_db()
+        with get_lic_db() as conn:
+            rows = conn.execute(
+                "SELECT * FROM pagamentos_pendentes WHERE status = 'pendente' ORDER BY id DESC"
+            ).fetchall()
+            return [dict(r) for r in rows]
+    except Exception as e:
+        print(f"Aviso listar_pagamentos_pendentes: {e}")
+        return []
 
 
 def aprovar_pagamento_pix(pagamento_id: int, dias: int = 30) -> dict | None:
