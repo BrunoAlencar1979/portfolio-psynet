@@ -162,13 +162,14 @@ def garantir_bancos_inicializados():
         return
     try:
         init_db()
-        try:
-            init_licencas_db()
-        except Exception as e:
-            print(f"Aviso ao inicializar banco de licenças: {e}")
+    except Exception as e:
+        print(f"Aviso ao inicializar SQLite: {e}")
+
+    try:
+        init_licencas_db()
         _BANCOS_INICIALIZADOS = True
     except Exception as e:
-        print(f"Aviso ao inicializar bancos: {e}")
+        print(f"Aviso ao inicializar banco de licenças: {e}")
 
 
 def arquivo_permitido(filename, extensoes):
@@ -197,6 +198,7 @@ def login_obrigatorio(f):
 
 def carregar_projetos():
     try:
+        init_db()
         with get_db() as conn:
             rows = conn.execute(
                 "SELECT * FROM projetos ORDER BY destaque DESC, id DESC"
@@ -333,11 +335,14 @@ def manifest_licencas():
 def api_validar_licenca():
     garantir_bancos_inicializados()
     dados = request.get_json(silent=True) or {}
-    resultado = validar_chave_api(
-        chave=dados.get("chave", ""),
-        projeto=dados.get("projeto", ""),
-    )
-    return jsonify(resultado)
+    try:
+        resultado = validar_chave_api(
+            chave=dados.get("chave", ""),
+            projeto=dados.get("projeto", ""),
+        )
+        return jsonify(resultado)
+    except Exception as e:
+        return jsonify({"valida": False, "motivo": f"Erro ao consultar licença: {str(e)}"}), 500
 
 
 @app.route("/api/licenca/teste-gratis", methods=["POST"])
@@ -372,35 +377,38 @@ def api_licenca_assinar_pix():
     if not nome_loja:
         return jsonify({"erro": "Informe o nome da distribuidora."}), 400
 
-    chave = gerar_chave_licenca("distribuidora_pdv")
-    ontem = (hoje_br() - timedelta(days=1)).strftime("%Y-%m-%d")
+    try:
+        chave = gerar_chave_licenca("distribuidora_pdv")
+        ontem = (hoje_br() - timedelta(days=1)).strftime("%Y-%m-%d")
 
-    criada = criar_licenca({
-        "projeto": "distribuidora_pdv",
-        "cliente_nome": nome_loja,
-        "cliente_whatsapp": whatsapp,
-        "plano": "PRO",
-        "status": "bloqueada",
-        "data_expiracao": ontem,
-        "chave_licenca": chave,
-        "observacoes": "Aguardando confirmação do Pix (30 dias) pelo site",
-    })
+        criada = criar_licenca({
+            "projeto": "distribuidora_pdv",
+            "cliente_nome": nome_loja,
+            "cliente_whatsapp": whatsapp,
+            "plano": "PRO",
+            "status": "bloqueada",
+            "data_expiracao": ontem,
+            "chave_licenca": chave,
+            "observacoes": "Aguardando confirmação do Pix (30 dias) pelo site",
+        })
 
-    aviso = registrar_aviso_pagamento_pix({
-        "chave_licenca": chave,
-        "projeto": "distribuidora_pdv",
-        "cliente_nome": nome_loja,
-        "cliente_whatsapp": whatsapp,
-        "valor": PSYNET_VALOR_MENSAL,
-        "txid": chave.replace("-", "")[:25],
-    })
+        aviso = registrar_aviso_pagamento_pix({
+            "chave_licenca": chave,
+            "projeto": "distribuidora_pdv",
+            "cliente_nome": nome_loja,
+            "cliente_whatsapp": whatsapp,
+            "valor": PSYNET_VALOR_MENSAL,
+            "txid": chave.replace("-", "")[:25],
+        })
 
-    return jsonify({
-        "ok": True,
-        "chave_licenca": criada["chave_licenca"],
-        "txid": aviso["txid"],
-        "valor": PSYNET_VALOR_MENSAL,
-    }), 201
+        return jsonify({
+            "ok": True,
+            "chave_licenca": criada["chave_licenca"],
+            "txid": aviso["txid"],
+            "valor": PSYNET_VALOR_MENSAL,
+        }), 201
+    except Exception as e:
+        return jsonify({"erro": f"Erro ao gerar assinatura Pix: {str(e)}"}), 500
 
 
 @app.route("/api/licenca/avisar-pagamento", methods=["POST"])
@@ -457,16 +465,24 @@ def admin_logout():
 @app.route("/admin/licencas")
 @login_obrigatorio
 def admin_licencas_pwa():
-    garantir_bancos_inicializados()
-    _, projetos, _ = listar_licencas()
+    projetos = []
+    try:
+        garantir_bancos_inicializados()
+        _, projetos, _ = listar_licencas()
+    except Exception as e:
+        print(f"Aviso ao carregar licenças no /admin/licencas: {e}")
+        flash("Banco de licenças indisponível no momento.", "erro")
     return render_template("licencas_pwa.html", projetos=projetos)
 
 
 @app.route("/api/admin/pagamentos-pendentes")
 @login_obrigatorio
 def api_admin_pagamentos_pendentes():
-    garantir_bancos_inicializados()
-    return jsonify({"itens": listar_pagamentos_pendentes()})
+    try:
+        garantir_bancos_inicializados()
+        return jsonify({"itens": listar_pagamentos_pendentes()})
+    except Exception as e:
+        return jsonify({"itens": [], "erro": str(e)}), 500
 
 
 @app.route("/api/admin/pagamentos-pendentes/<int:pag_id>/aprovar", methods=["POST"])
@@ -496,12 +512,15 @@ def api_admin_rejeitar_pagamento(pag_id):
 def api_admin_licencas():
     garantir_bancos_inicializados()
     if request.method == "GET":
-        itens, projetos, resumo = listar_licencas(
-            projeto=request.args.get("projeto", "TODOS"),
-            status=request.args.get("status", "TODOS"),
-            busca=request.args.get("busca", ""),
-        )
-        return jsonify({"itens": itens, "projetos": projetos, "resumo": resumo})
+        try:
+            itens, projetos, resumo = listar_licencas(
+                projeto=request.args.get("projeto", "TODOS"),
+                status=request.args.get("status", "TODOS"),
+                busca=request.args.get("busca", ""),
+            )
+            return jsonify({"itens": itens, "projetos": projetos, "resumo": resumo})
+        except Exception as e:
+            return jsonify({"itens": [], "projetos": [], "resumo": {}, "erro": str(e)}), 500
 
     try:
         dados = request.get_json(silent=True) or {}
@@ -555,11 +574,6 @@ def api_admin_toggle_bloqueio(licenca_id):
 @app.route("/admin", methods=["GET", "POST"])
 @login_obrigatorio
 def admin_painel():
-    try:
-        init_db()
-    except Exception as e:
-        print(f"Aviso ao iniciar SQLite no /admin: {e}")
-
     if request.method == "POST":
         nome = request.form.get("nome", "").strip()
         categoria = request.form.get("categoria", "Sistemas & SaaS").strip()
@@ -587,6 +601,7 @@ def admin_painel():
                 flash("Formato de vídeo inválido. Use MP4, WebM ou OGG.", "erro")
                 return redirect(url_for("admin_painel"))
 
+        init_db()
         with get_db() as conn:
             if destaque == 1:
                 conn.execute("UPDATE projetos SET destaque = 0")
@@ -680,6 +695,7 @@ def admin_editar(projeto_id):
                 flash("Formato de vídeo inválido. Use MP4, WebM ou OGG.", "erro")
                 return redirect(url_for("admin_editar", projeto_id=projeto_id))
 
+        init_db()
         with get_db() as conn:
             if destaque == 1:
                 conn.execute("UPDATE projetos SET destaque = 0")
@@ -728,6 +744,7 @@ def admin_editar(projeto_id):
 @login_obrigatorio
 def admin_excluir_foto(foto_id):
     projeto_id = request.form.get("projeto_id")
+    init_db()
     with get_db() as conn:
         foto = conn.execute(
             "SELECT arquivo FROM projeto_fotos WHERE id = ?", (foto_id,)
@@ -746,6 +763,7 @@ def admin_excluir_foto(foto_id):
 @app.route("/admin/destaque/<int:projeto_id>", methods=["POST"])
 @login_obrigatorio
 def admin_destaque(projeto_id):
+    init_db()
     with get_db() as conn:
         conn.execute("UPDATE projetos SET destaque = 0")
         conn.execute("UPDATE projetos SET destaque = 1 WHERE id = ?", (projeto_id,))
@@ -756,6 +774,7 @@ def admin_destaque(projeto_id):
 @app.route("/admin/excluir/<int:projeto_id>", methods=["POST"])
 @login_obrigatorio
 def admin_excluir(projeto_id):
+    init_db()
     with get_db() as conn:
         fotos = conn.execute(
             "SELECT arquivo FROM projeto_fotos WHERE projeto_id = ?", (projeto_id,)
