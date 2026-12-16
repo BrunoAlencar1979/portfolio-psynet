@@ -72,7 +72,7 @@ def ping():
 
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH, timeout=5)
+    conn = sqlite3.connect(DB_PATH, timeout=3)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -165,12 +165,12 @@ def garantir_bancos_inicializados():
         init_licencas_db()
         _BANCOS_INICIALIZADOS = True
     except Exception as e:
-        print(f"Aviso ao inicializar bancos na requisição: {e}")
+        print(f"Aviso ao inicializar bancos: {e}")
 
 
 @app.before_request
 def _preparar_requisicao():
-    if request.method == "HEAD" or request.endpoint in ("ping", "index"):
+    if request.method == "HEAD" or request.endpoint in ("ping", "index", "static"):
         return
     garantir_bancos_inicializados()
 
@@ -269,12 +269,6 @@ def conectar_planilha():
 # --- ROTAS PÚBLICAS ---
 @app.route("/")
 def index():
-    try:
-        if not _BANCOS_INICIALIZADOS:
-            init_db()
-    except Exception as e:
-        print(f"Aviso ao iniciar SQLite em /: {e}")
-
     projetos = carregar_projetos()
     destaque = next(
         (p for p in projetos if p["destaque"] == 1),
