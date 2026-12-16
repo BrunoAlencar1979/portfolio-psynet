@@ -162,17 +162,13 @@ def garantir_bancos_inicializados():
         return
     try:
         init_db()
-        init_licencas_db()
+        try:
+            init_licencas_db()
+        except Exception as e:
+            print(f"Aviso ao inicializar banco de licenças: {e}")
         _BANCOS_INICIALIZADOS = True
     except Exception as e:
         print(f"Aviso ao inicializar bancos: {e}")
-
-
-@app.before_request
-def _preparar_requisicao():
-    if request.method == "HEAD" or request.endpoint in ("ping", "index", "static"):
-        return
-    garantir_bancos_inicializados()
 
 
 def arquivo_permitido(filename, extensoes):
@@ -335,6 +331,7 @@ def manifest_licencas():
 
 @app.route("/api/licenca/validar", methods=["POST"])
 def api_validar_licenca():
+    garantir_bancos_inicializados()
     dados = request.get_json(silent=True) or {}
     resultado = validar_chave_api(
         chave=dados.get("chave", ""),
@@ -345,6 +342,7 @@ def api_validar_licenca():
 
 @app.route("/api/licenca/teste-gratis", methods=["POST"])
 def api_licenca_teste_gratis():
+    garantir_bancos_inicializados()
     dados = request.get_json(silent=True) or {}
     try:
         criada = criar_licenca_teste_7dias(
@@ -367,6 +365,7 @@ def api_licenca_teste_gratis():
 
 @app.route("/api/licenca/assinar-pix", methods=["POST"])
 def api_licenca_assinar_pix():
+    garantir_bancos_inicializados()
     dados = request.get_json(silent=True) or {}
     nome_loja = (dados.get("cliente_nome") or "").strip()
     whatsapp = (dados.get("cliente_whatsapp") or "").strip()
@@ -406,6 +405,7 @@ def api_licenca_assinar_pix():
 
 @app.route("/api/licenca/avisar-pagamento", methods=["POST"])
 def api_licenca_avisar_pagamento():
+    garantir_bancos_inicializados()
     dados = request.get_json(silent=True) or {}
     try:
         aviso = registrar_aviso_pagamento_pix(dados)
@@ -457,6 +457,7 @@ def admin_logout():
 @app.route("/admin/licencas")
 @login_obrigatorio
 def admin_licencas_pwa():
+    garantir_bancos_inicializados()
     _, projetos, _ = listar_licencas()
     return render_template("licencas_pwa.html", projetos=projetos)
 
@@ -464,12 +465,14 @@ def admin_licencas_pwa():
 @app.route("/api/admin/pagamentos-pendentes")
 @login_obrigatorio
 def api_admin_pagamentos_pendentes():
+    garantir_bancos_inicializados()
     return jsonify({"itens": listar_pagamentos_pendentes()})
 
 
 @app.route("/api/admin/pagamentos-pendentes/<int:pag_id>/aprovar", methods=["POST"])
 @login_obrigatorio
 def api_admin_aprovar_pagamento(pag_id):
+    garantir_bancos_inicializados()
     dados = request.get_json(silent=True) or {}
     dias = int(dados.get("dias") or 30)
     res = aprovar_pagamento_pix(pag_id, dias=dias)
@@ -481,6 +484,7 @@ def api_admin_aprovar_pagamento(pag_id):
 @app.route("/api/admin/pagamentos-pendentes/<int:pag_id>/rejeitar", methods=["POST"])
 @login_obrigatorio
 def api_admin_rejeitar_pagamento(pag_id):
+    garantir_bancos_inicializados()
     ok = rejeitar_pagamento_pix(pag_id)
     if not ok:
         return jsonify({"erro": "Solicitação não encontrada."}), 404
@@ -490,6 +494,7 @@ def api_admin_rejeitar_pagamento(pag_id):
 @app.route("/api/admin/licencas", methods=["GET", "POST"])
 @login_obrigatorio
 def api_admin_licencas():
+    garantir_bancos_inicializados()
     if request.method == "GET":
         itens, projetos, resumo = listar_licencas(
             projeto=request.args.get("projeto", "TODOS"),
@@ -511,6 +516,7 @@ def api_admin_licencas():
 @app.route("/api/admin/licencas/<int:licenca_id>", methods=["PUT", "DELETE"])
 @login_obrigatorio
 def api_admin_licenca_item(licenca_id):
+    garantir_bancos_inicializados()
     if request.method == "DELETE":
         ok = excluir_licenca(licenca_id)
         if not ok:
@@ -527,6 +533,7 @@ def api_admin_licenca_item(licenca_id):
 @app.route("/api/admin/licencas/<int:licenca_id>/renovar", methods=["POST"])
 @login_obrigatorio
 def api_admin_renovar_licenca(licenca_id):
+    garantir_bancos_inicializados()
     dados = request.get_json(silent=True) or {}
     dias = int(dados.get("dias") or 30)
     atualizada = renovar_dias_licenca(licenca_id, dias=dias)
@@ -538,6 +545,7 @@ def api_admin_renovar_licenca(licenca_id):
 @app.route("/api/admin/licencas/<int:licenca_id>/toggle-bloqueio", methods=["POST"])
 @login_obrigatorio
 def api_admin_toggle_bloqueio(licenca_id):
+    garantir_bancos_inicializados()
     atualizada = alternar_bloqueio_licenca(licenca_id)
     if not atualizada:
         return jsonify({"erro": "Licença não encontrada."}), 404
@@ -547,6 +555,11 @@ def api_admin_toggle_bloqueio(licenca_id):
 @app.route("/admin", methods=["GET", "POST"])
 @login_obrigatorio
 def admin_painel():
+    try:
+        init_db()
+    except Exception as e:
+        print(f"Aviso ao iniciar SQLite no /admin: {e}")
+
     if request.method == "POST":
         nome = request.form.get("nome", "").strip()
         categoria = request.form.get("categoria", "Sistemas & SaaS").strip()
