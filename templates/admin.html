@@ -144,9 +144,9 @@
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 20px;">
         <h1 style="margin: 0;">Vitrine de Projetos • PsyNet</h1>
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <a href="/admin/licencas" class="btn btn-amber btn-small">Central de Licenças</a>
-            <a href="/" target="_blank" class="btn btn-blue btn-small">Abrir Site</a>
-            <a href="/admin/logout" class="btn btn-red">Sair</a>
+            <a href="{{ url_for('admin_licencas_pwa') }}" class="btn btn-amber btn-small">Central de Licenças</a>
+            <a href="{{ url_for('index') }}" target="_blank" rel="noopener" class="btn btn-blue btn-small">Abrir Site</a>
+            <a href="{{ url_for('admin_logout') }}" class="btn btn-red">Sair</a>
         </div>
     </div>
 
@@ -154,7 +154,7 @@
         <div style="display: flex; justify-content: space-between; align-items: center;">
             <h2>{{ 'Editar Projeto: ' + projeto_edit.nome if projeto_edit else 'Publicar Novo Projeto / Produto' }}</h2>
             {% if projeto_edit %}
-                <a href="/admin" class="btn btn-blue btn-small">+ Novo Projeto</a>
+                <a href="{{ url_for('admin_painel') }}" class="btn btn-blue btn-small">+ Novo Projeto</a>
             {% endif %}
         </div>
 
